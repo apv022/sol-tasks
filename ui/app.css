@@ -180,7 +180,10 @@
 .prow select { width: auto; }
 
 /* ---------- phone: lists screen, then list screen ---------- */
+.mobile-sol-nav { display: none; }
+
 @media (max-width: 760px) {
+  .mobile-sol-nav:not([hidden]) { display: inline-flex; flex: none; }
   .tasks, .tasks.with-detail { grid-template-columns: 1fr; }
   .tasks[data-screen="lists"] #main, .tasks[data-screen="list"] #side, #detail { display: none; }
   #side { box-shadow: none; background: var(--canvas); padding-top: var(--safe-top); }

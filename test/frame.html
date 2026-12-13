@@ -19,5 +19,7 @@ history.replaceState(null, '', '#/list/home');
 const page = new DOMParser().parseFromString(await (await fetch('../ui/index.html')).text(), 'text/html');
 document.body.prepend(document.importNode(page.getElementById('app'), true));
 await import('../ui/app.js');
+const { setNav } = await import('/kit/kit.js');
+setNav({home: location.origin, apps: []});
 setTimeout(() => { window.frameReady = true; }, 100);
 </script>

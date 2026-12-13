@@ -5,6 +5,13 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## Beta 8: phone list launcher (local)
+
+The open-list header uses the shared Sol switcher when the sidebar is hidden. New 320 and
+360 px assertions passed in Chromium (37/37) and Firefox. The clean Firefox baseline already
+reports an intermittent fixture load and CSP warning. Native Android Back and launch remain
+unverified. Not pushed or pinned.
+
 ## Tasks · quiet UI: phone check pending
 
 Done 2026-12-13 (desktop browser simulation only, headless Chromium; no emulator, no device): the

@@ -5,7 +5,7 @@ import { test, assert } from '../../../ui/kit/testing.js';
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 async function frame(width) {
   const f = document.createElement('iframe');
-  f.style.cssText = `width:${width}px;height:700px;border:0;position:absolute;left:0;top:0;visibility:hidden`;
+  Object.assign(f.style, { width: width + 'px', height: '700px', border: '0', position: 'absolute', left: '0', top: '0', visibility: 'hidden' });
   f.src = 'frame.html';
   document.body.append(f);
   for (let i = 0; i < 100 && !f.contentWindow.frameReady; i++) await tick(50);
@@ -38,6 +38,19 @@ for (const width of [320, 360]) {
     d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await tick(30);
     assert.ok(bar.hidden, 'Escape clears the selection and the bar');
+    done();
+  });
+}
+
+for (const width of [320, 360]) {
+  test(`Tasks at ${width}px: one Sol switcher in the active view`, async () => {
+    const { d, done } = await frame(width);
+    const visible = () => [...d.querySelectorAll('sol-nav button')].filter(b => b.getClientRects().length);
+    assert.equal(visible().length, 1, 'open list has one switcher');
+    assert.ok(d.querySelector('#bar').contains(visible()[0]), 'switcher is in the open-list header');
+    d.querySelector('#app').dataset.screen = 'lists';
+    assert.equal(visible().length, 1, 'list picker has one switcher');
+    assert.ok(d.querySelector('.side-head').contains(visible()[0]), 'switcher is in the list-picker header');
     done();
   });
 }

@@ -1,5 +1,5 @@
 // The real Tasks UI (ui/app.js) in this page, on synthetic data through test/fake-sol.js: picking
-// with clicks, keys, menus, and Select mode, and group complete and move, driven by
+// with clicks, keys, menus, Select mode and the marquee, and group complete and move, driven by
 // synthetic events with the actions it calls recorded. Nothing here is a real person's data.
 import { test, assert } from '../../../ui/kit/testing.js';
 import { fake } from './fake-sol.js';
@@ -295,6 +295,62 @@ test('touch Select mode: taps toggle, controls are inert, the bar has the same a
   assert.ok(!$('#items').classList.contains('selecting'));
   assert.deepEqual(picked(), []);
   assert.ok(!$('#quick').hidden);
+});
+
+test('marquee from the gutter selects the rows it crosses and leaves rows alone', async () => {
+  await reset();
+  const sc = $('#scroll'), first = row('a').getBoundingClientRect(), third = row('b1').getBoundingClientRect();
+  if (!first.height) { assert.ok(true); return; } // no layout engine (a DOM stand-in): nothing to measure
+  const box = sc.getBoundingClientRect();
+  const x = Math.max(box.left + 2, first.left - 8); // the padding beside the rows
+  const pe = (type, y, extra = {}) => sc.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true, ...extra }));
+  assert.equal(document.elementFromPoint(x, first.top + 4)?.closest('.task'), null, 'the press lands in the gutter');
+  pe('pointerdown', first.top + 4);
+  pe('pointermove', first.top + 6);
+  assert.deepEqual(picked(), [], 'under the threshold nothing happens');
+  pe('pointermove', third.top + 4);
+  assert.deepEqual(picked(), ['a', 'b', 'b1']);
+  assert.ok($('.marquee'));
+  pe('pointerup', third.top + 4);
+  assert.equal($('.marquee'), null);
+  assert.deepEqual(picked(), ['a', 'b', 'b1']);
+  // A press on a row never starts one (that is reorder's), nor does touch.
+  const t = row('c').getBoundingClientRect();
+  row('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 8, pointerType: 'mouse', button: 0, clientX: t.left + 40, clientY: t.top + 4, bubbles: true }));
+  dispatchEvent(new PointerEvent('pointermove', { pointerId: 8, pointerType: 'mouse', clientX: t.left + 40, clientY: t.top + 60, bubbles: true }));
+  assert.equal($('.marquee'), null);
+  dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, pointerType: 'mouse', bubbles: true }));
+  pe('pointerdown', first.top + 4, { pointerType: 'touch', pointerId: 9 });
+  pe('pointermove', third.top + 4, { pointerType: 'touch', pointerId: 9 });
+  assert.equal($('.marquee'), null, 'touch scrolls');
+  pe('pointerup', third.top + 4, { pointerType: 'touch', pointerId: 9 });
+  // A plain click in the gutter clears; Escape mid-drag puts the old selection back.
+  pe('pointerdown', first.top + 4); pe('pointermove', third.top + 4);
+  dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.deepEqual(picked(), ['a', 'b', 'b1']);
+  pe('pointerdown', first.top + 4); pe('pointerup', first.top + 4);
+  assert.deepEqual(picked(), []);
+});
+
+test('marquee scrolls near the bottom edge and keeps selecting', async () => {
+  await reset();
+  await remote(() => { for (let i = 0; i < 40; i++) tasks.push(T('m' + i, 'home', 'Many ' + i)); });
+  const sc = $('#scroll'), first = row('a').getBoundingClientRect();
+  if (!first.height || sc.scrollHeight <= sc.clientHeight) { assert.ok(true); return; } // nothing to scroll here
+  sc.scrollTop = 0;
+  const box = sc.getBoundingClientRect(), x = Math.max(box.left + 2, first.left - 8);
+  const pe = (type, y) => sc.dispatchEvent(new PointerEvent(type, { pointerId: 5, pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  pe('pointerdown', first.top + 4);
+  pe('pointermove', box.bottom - 4);
+  await tick(400);
+  assert.ok(sc.scrollTop > 0, 'it scrolled');
+  const n = picked().length;
+  assert.ok(n > 5, `rows below the first screen joined (${n})`);
+  pe('pointerup', box.bottom - 4);
+  await tick(50);
+  const top = sc.scrollTop;
+  await tick(100);
+  assert.equal(sc.scrollTop, top, 'scrolling stops when the drag ends');
 });
 
 test('reorder by drag still works in a list', async () => {

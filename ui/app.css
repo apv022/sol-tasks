@@ -101,6 +101,8 @@
 .selecting .task .check, .selecting .task .info { display: none; }
 .selecting .task { cursor: pointer; }
 .selecting .task .ttl { pointer-events: none; }
+.marquee { position: absolute; z-index: 2; pointer-events: none; border-radius: 3px; background: var(--tint-subtle); box-shadow: inset 0 0 0 1px var(--tint); }
+.sweeping, .sweeping * { -webkit-user-select: none; user-select: none; }
 .selbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex: none; margin: 0 max(var(--space-5), calc((100% - 46rem) / 2)); margin-bottom: var(--space-4); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-group); background: var(--surface); box-shadow: var(--shadow-1); }
 .selbar[hidden] { display: none; }
 .selbar .selcount { flex: 1; min-width: 8rem; color: var(--label-2); font-size: var(--fs-subhead); line-height: var(--lh-subhead); }

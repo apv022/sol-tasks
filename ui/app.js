@@ -790,6 +790,81 @@ $('items').addEventListener('keydown', (e) => {
   if (handled) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
+// Marquee: a mouse or pen drag that starts in the empty gutter around the rows selects every row
+// it crosses (top to bottom; rows are full-width bands, so a drag down the side gutter works),
+// after a few pixels of movement, scrolling when it nears the top or bottom edge. Touch keeps its
+// normal scroll; rows, controls, links and titles never start one, so reorder is untouched.
+const NOT_GUTTER = '.task, button, input, select, textarea, a, label, [contenteditable], .head, .banner, .sec-title, .empty';
+const SWEEP_MIN = 5, EDGE = 36;
+let sweeping = null;
+$('scroll').addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' || e.button !== 0 || sweeping || e.target.closest(NOT_GUTTER)) return;
+  const sc = $('scroll'), box = sc.getBoundingClientRect();
+  if (e.clientX >= box.left + sc.clientWidth || e.clientY >= box.top + sc.clientHeight) return; // the scrollbar
+  const keep = mod(e);
+  sweeping = {
+    id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX - box.left + sc.scrollLeft, cy: e.clientY - box.top + sc.scrollTop,
+    before: state.pick, base: keep ? state.pick : S.clear(state.pick), started: false, keep, el: null, raf: 0,
+  };
+});
+function sweepUpdate() {
+  const w = sweeping, sc = $('scroll'), box = sc.getBoundingClientRect();
+  const cx = w.x - box.left + sc.scrollLeft, cy = w.y - box.top + sc.scrollTop;
+  const top = Math.min(w.cy, cy), bottom = Math.max(w.cy, cy);
+  Object.assign(w.el.style, { left: Math.min(w.cx, cx) + 'px', top: top + 'px', width: Math.abs(cx - w.cx) + 'px', height: (bottom - top) + 'px' });
+  const hits = [];
+  for (const r of $('items').querySelectorAll('.task')) {
+    const rr = r.getBoundingClientRect(), rt = rr.top - box.top + sc.scrollTop;
+    if (rt < bottom && rt + rr.height > top) hits.push(r.dataset.id);
+  }
+  state.pick = S.sweep(w.base, hits, state.order);
+  paintSelection();
+}
+function sweepEdge() {
+  const w = sweeping;
+  if (!w) return;
+  const sc = $('scroll'), box = sc.getBoundingClientRect();
+  const v = w.y < box.top + EDGE ? -(box.top + EDGE - w.y) : w.y > box.bottom - EDGE ? w.y - (box.bottom - EDGE) : 0;
+  const speed = Math.max(-24, Math.min(24, v / 2));
+  if (!speed) { w.raf = 0; return; }
+  const was = sc.scrollTop;
+  sc.scrollTop += speed;
+  if (sc.scrollTop !== was) sweepUpdate();
+  w.raf = requestAnimationFrame(sweepEdge);
+}
+addEventListener('pointermove', (e) => {
+  const w = sweeping;
+  if (!w || e.pointerId !== w.id) return;
+  w.x = e.clientX; w.y = e.clientY;
+  if (!w.started) {
+    const box = $('scroll').getBoundingClientRect();
+    if (Math.hypot(e.clientX - box.left + $('scroll').scrollLeft - w.cx, e.clientY - box.top + $('scroll').scrollTop - w.cy) < SWEEP_MIN) return;
+    w.started = true;
+    w.el = document.createElement('div');
+    w.el.className = 'marquee';
+    w.el.setAttribute('aria-hidden', 'true');
+    $('scroll').append(w.el);
+    document.documentElement.classList.add('sweeping');
+    try { $('scroll').setPointerCapture(w.id); } catch { /* synthetic pointer */ }
+  }
+  sweepUpdate();
+  if (!w.raf) w.raf = requestAnimationFrame(sweepEdge);
+});
+function sweepEnd(cancel) {
+  const w = sweeping;
+  if (!w) return;
+  sweeping = null;
+  cancelAnimationFrame(w.raf);
+  w.el?.remove();
+  document.documentElement.classList.remove('sweeping');
+  if (cancel) state.pick = w.before;
+  else if (!w.started && !w.keep) state.pick = S.clear(state.pick); // a plain click in the gutter clears
+  paintSelection();
+}
+addEventListener('pointerup', (e) => { if (sweeping && e.pointerId === sweeping.id) sweepEnd(false); });
+addEventListener('pointercancel', (e) => { if (sweeping && e.pointerId === sweeping.id) sweepEnd(sweeping.started ? false : true); });
+addEventListener('keydown', (e) => { if (sweeping && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sweepEnd(true); } }, true);
+
 // Drag to reorder inside a list (mouse; touch uses the swipe actions).
 let dragId = null;
 $('items').addEventListener('dragstart', (e) => { const r = e.target.closest?.('.task'); if (!r || state.route.kind !== 'list' || state.selecting) { e.preventDefault(); return; } dragId = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); r.classList.add('dragging'); });

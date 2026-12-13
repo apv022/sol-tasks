@@ -17,7 +17,7 @@ Cover filtered order, disappearing anchor, smart lists, partial failure, subtask
 
 ### Status (2026-12-13)
 
-Steps 1 and 2 of 3 landed; the gutter marquee with edge scrolling is next.
+All three steps landed in code. Open: a real `make browser-test` run and a phone check (below).
 
 - `ui/selection.js` keeps focus, anchor and the selected ID set apart; `ui/group.js` decides
   which group actions are valid and runs them. Both pure, tested in `test/selection.test.js`.
@@ -44,11 +44,23 @@ Steps 1 and 2 of 3 landed; the gutter marquee with edge scrolling is next.
   success: rows show busy until each call answers; failures stay selected with a count in the
   message. Switching lists mid-action leaves the new view's selection alone; navigation and search
   clear the selection.
+- Marquee: a mouse or pen drag that starts in the empty gutter (the padding beside, between and
+  under the rows) selects the rows it crosses top to bottom, after 5px of movement, and scrolls
+  when within 36px of the top or bottom edge. Shift/Ctrl/Cmd adds to the selection; Esc mid-drag
+  restores it; a plain click in the gutter clears it. Rows, controls, links, titles and headings
+  never start one, so drag reorder, checkboxes and editing are untouched; touch is ignored, so
+  normal touch scrolling stays.
 - Checks: `make check` passed (gofmt, go vet linux and darwin, `go test -race`).
 - `make browser-test` NOT run: no browser on the machine this was written on. Stand-in only:
   the suite's pure tests under Node passed 16 of 16 (12 selection, 4 dates); `test/app.test.js`
-  (14 full-page tests on synthetic data through `test/fake-sol.js`) passed 14 of 14 under jsdom.
-  jsdom has no layout engine and is not a browser; run `make browser-test` before relying on it.
+  (16 full-page tests on synthetic data through `test/fake-sol.js`) passed 16 of 16 under jsdom,
+  both as is (the two marquee tests return early there: no layout) and with a fake row layout
+  that drives the marquee and edge scroll. jsdom is not a browser; run `make browser-test`
+  before relying on any of it.
 - Not verified on Android hardware or any real touch screen.
 
-Next: the gutter marquee with edge scrolling (step 3), then a real `make browser-test` run.
+Next: run `make browser-test` (needs headless Firefox, `SOL_BROWSER` or on PATH) and fix what
+it finds in `test/app.test.js`; then try Select mode, long press and the selection bar on an
+Android phone at 360px wide. Later, if wanted: group flag and group delete (delete would need a
+confirm with the count), and Move to a list beyond the first eight in menus.
+Sol: pin the sol-tasks commit that carries this; no SDK change needed (still v0.2.0-beta.6).

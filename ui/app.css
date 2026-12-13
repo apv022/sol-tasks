@@ -88,6 +88,24 @@
 .task.drop-after { box-shadow: inset 0 -2px 0 var(--tint); }
 .task[data-swipe] { overflow: hidden; }
 
+/* selection (focus is the outline; selected rows are tinted with a bar on the leading edge) */
+.scroll { position: relative; }
+.rows > .task:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
+.rows > .task.sel[aria-selected="true"], .rows > .task.sel[aria-selected="true"]:hover { background: var(--tint-subtle); color: var(--label); box-shadow: inset 3px 0 0 var(--tint); }
+.rows > .task.sel[aria-selected="true"] .meta { color: var(--label-2); }
+.task[aria-busy="true"] { opacity: .55; }
+.task .pick { display: none; flex: none; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--label-3); color: transparent; }
+.task .pick sol-icon { --size: 14px; }
+.selecting .task .pick { display: inline-grid; }
+.selecting .task.sel .pick { background: var(--tint); box-shadow: none; color: var(--on-tint); }
+.selecting .task .check, .selecting .task .info { display: none; }
+.selecting .task { cursor: pointer; }
+.selecting .task .ttl { pointer-events: none; }
+.selbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex: none; margin: 0 max(var(--space-5), calc((100% - 46rem) / 2)); margin-bottom: var(--space-4); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-group); background: var(--surface); box-shadow: var(--shadow-1); }
+.selbar[hidden] { display: none; }
+.selbar .selcount { flex: 1; min-width: 8rem; color: var(--label-2); font-size: var(--fs-subhead); line-height: var(--lh-subhead); }
+.selbar button { min-height: 36px; }
+
 /* the round checkbox: a ring in the list's colour, filled when done */
 .check { flex: none; width: 22px; height: 22px; min-width: 22px; min-height: 22px; margin-top: 1px; padding: 0; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px var(--lc, var(--label-3)); color: transparent; }
 .check sol-icon { --size: 14px; }
@@ -182,6 +200,9 @@
   .task .info { opacity: 1; width: 28px; height: 28px; }
   .check { width: 26px; height: 26px; min-width: 26px; min-height: 26px; }
   .quick { margin: 0 var(--space-3) calc(var(--space-3) + var(--safe-bottom)); }
+  .selbar { margin: 0 var(--space-3) calc(var(--space-3) + var(--safe-bottom)); padding-left: var(--space-2); }
+  .selbar button { min-height: 44px; padding: 0 var(--space-2); }
+  .task .pick { width: 26px; height: 26px; }
   .quick input { min-height: 44px; font-size: var(--fs-body); }
   .group .line { min-height: 44px; }
 }

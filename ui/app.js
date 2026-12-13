@@ -6,11 +6,14 @@
 import { call, events, people as listPeople, html, raw, render } from '/sol.js';
 import { toast, showMenu, contextMenu } from '/kit/kit.js';
 import { parseQuick, describeParsed, formatDue, formatDay, formatLong, formatRepeat, ymd } from '/dates.js';
+import * as S from '/selection.js';
+import { validActions, movePlan, runEach, failedIDs, summary } from '/group.js';
 
 const $ = (id) => document.getElementById(id);
 const $app = $('app');
 const phoneQ = matchMedia('(max-width: 760px)');
 const panelQ = matchMedia('(min-width: 1060px)');
+const coarseQ = matchMedia('(pointer: coarse)');
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* optional */ } },
@@ -31,6 +34,11 @@ const state = {
   rev: -1, today: ymd(new Date()), lists: [], tasks: [],
   route: { kind: 'smart', id: 'today' }, // or {kind:'list', id}, {kind:'search'}
   query: '', sel: null, showDone: false, linger: new Set(),
+  // Selection (ui/selection.js): the keyboard focus, the Shift anchor and the selected IDs, apart
+  // from `sel` (the task whose details are open). `order` is the visible rows, top to bottom;
+  // `selecting` is the touch Select mode; `gen` counts list navigations, so a group action that
+  // finishes after the person moved on leaves the new view's selection alone.
+  pick: S.empty(), order: [], selecting: false, gen: 0, busy: new Set(), running: false, quickOK: false,
 };
 
 // ---------- icons the kit lacks (same 24px, 1.75 stroke look) ----------
@@ -109,6 +117,7 @@ function parseHash() {
 function go(route, replace) {
   state.route = route;
   state.query = ''; $('q').value = '';
+  resetSelection();
   const h = '#/' + route.kind + '/' + encodeURIComponent(route.id);
   if (replace) history.replaceState({ in: 1 }, '', h); else if (location.hash !== h) history.pushState({ in: 1 }, '', h);
   $app.dataset.screen = 'list';
@@ -118,12 +127,14 @@ function showLists() {
   if (location.hash !== '') history.replaceState(null, '', location.pathname + location.search);
   $app.dataset.screen = 'lists';
   state.query = ''; $('q').value = '';
+  resetSelection();
   state.sel = null; closeDetails();
   draw();
 }
 window.addEventListener('popstate', () => {
   const r = parseHash();
   if (r) { state.route = r; $app.dataset.screen = 'list'; } else if (phoneQ.matches) $app.dataset.screen = 'lists';
+  resetSelection();
   draw();
 });
 
@@ -187,13 +198,15 @@ function taskRow(t, showList) {
     t.subtasks && !t.parent ? html`<span class="subn">${t.subtasks_done}/${t.subtasks}</span>` : '',
     showList ? html`<span class="inlist" data-color="${t.list_color}">${t.list_name}</span>` : '',
   ].filter((x) => x !== '');
-  return html`<div class="task${sub}${t.done ? ' done' : ''}${state.sel === t.id ? ' current' : ''}" data-item data-id="${t.id}" data-color="${t.list_color}" draggable="${!ro && !t.done}">
+  const picked = state.pick.ids.has(t.id);
+  return html`<div class="task${sub}${t.done ? ' done' : ''}${state.sel === t.id ? ' current' : ''}${picked ? ' sel' : ''}" data-item data-id="${t.id}" data-color="${t.list_color}" aria-selected="${picked}" ${state.busy.has(t.id) ? raw('aria-busy="true"') : ''} draggable="${!ro && !t.done && !state.selecting}">
+    <span class="pick" aria-hidden="true"><sol-icon name="check"></sol-icon></span>
     <button class="check" type="button" data-act="toggle" aria-label="${t.done ? 'Mark as not completed' : 'Mark as completed'}" aria-pressed="${t.done}" ${ro ? raw('disabled') : ''}><sol-icon name="check"></sol-icon></button>
     <div class="tbody"><input class="ttl" value="${t.title}" aria-label="Title" ${ro ? raw('readonly') : ''} autocomplete="off" spellcheck="true" data-id="${t.id}">
       ${meta.length ? html`<div class="meta">${meta}</div>` : ''}</div>
     ${t.flag ? html`<span class="flag" title="Flagged">${svg('flag', 16)}</span>` : ''}
     <button class="info" type="button" data-act="info" aria-label="Details">${svg('info', 20)}</button>
-    ${ro ? '' : html`<div class="swipe-actions"><button type="button" data-act="swipe-flag">${t.flag ? 'Unflag' : 'Flag'}</button><button type="button" class="danger" data-act="swipe-delete">Delete</button></div>`}
+    ${ro || state.selecting ? '' : html`<div class="swipe-actions"><button type="button" data-act="swipe-flag">${t.flag ? 'Unflag' : 'Flag'}</button><button type="button" class="danger" data-act="swipe-delete">Delete</button></div>`}
   </div>`;
 }
 
@@ -204,11 +217,16 @@ function drawMain() {
   const smart = r.kind === 'smart' ? SMART.find((s) => s.id === r.id) : null;
   if (!list && !smart && !searching) { // a list that has not arrived yet: show nothing rather than a wrong title
     $('title').textContent = ''; $('count').textContent = ''; render($('items'), html``); $('quick').hidden = true; drawBar(null, true);
+    state.quickOK = false; state.order = []; state.pick = S.prune(state.pick, state.order); drawSelbar();
     return;
   }
   const title = searching ? 'Search' : list ? list.name : smart.name;
   const color = searching ? 'gray' : list ? list.color : smart.color;
   const secs = sections();
+  // Live changes and filters: what is no longer visible leaves the selection (and the anchor).
+  state.order = secs.flatMap((s) => s.tasks.map((t) => t.id));
+  state.pick = S.prune(state.pick, state.order);
+  if (state.selecting && !state.order.length) state.selecting = false;
   const n = secs.reduce((a, s) => a + s.tasks.filter((t) => !t.done).length, 0);
   const total = secs.reduce((a, s) => a + s.tasks.length, 0);
   $('main').dataset.color = color;
@@ -220,17 +238,23 @@ function drawMain() {
   const empty = searching ? html`<div class="empty"><sol-icon name="search"></sol-icon><h3>No results</h3><p>Nothing matches “${state.query}”.</p></div>`
     : list ? html`<div class="empty"><sol-icon name="check"></sol-icon><h3>${state.tasks.some((t) => t.list === list.id) ? 'All done' : 'No tasks yet'}</h3><p>${canWrite(list) ? 'Type below to add one. Try “call mom tomorrow 9am”.' : 'Nothing here yet.'}</p></div>`
       : html`<div class="empty"><sol-icon name="${smart.id === 'completed' ? 'check' : 'clock'}"></sol-icon><h3>${{ today: 'Nothing due today', scheduled: 'Nothing scheduled', all: 'No open tasks', flagged: 'Nothing flagged', completed: 'Nothing completed yet' }[smart.id]}</h3><p>${smart.id === 'completed' ? 'Tasks you complete show up here.' : 'Add a task below.'}</p></div>`;
+  const focused = document.activeElement?.classList?.contains('task') ? document.activeElement.dataset.id : null;
   render($('items'), total ? html`${secs.map((s) => html`<section class="sec">${s.title ? html`<h2 class="sec-title ${s.tone || ''}">${s.title}</h2>` : ''}<sol-list class="rows plain" aria-label="${s.title || title}">${s.tasks.map((t) => taskRow(t, showList))}</sol-list></section>`)}` : empty);
   for (const el of $('items').querySelectorAll('.task')) el.dataset.swipeReady = '1';
+  $('items').classList.toggle('selecting', state.selecting);
+  if (focused) rowEl(focused)?.focus({ preventScroll: true }); // the redraw replaced the row the keyboard was on
   drawBar(list, searching);
   const writable = !searching && (!list || canWrite(list)) && r.id !== 'completed';
-  $('quick').hidden = !writable;
+  state.quickOK = writable;
+  drawSelbar();
   $('quick-in').placeholder = list ? 'New task in ' + list.name : 'New task';
 }
 
 function drawBar(list, searching) {
   const btn = (act, ic, label) => html`<button class="ghost icon-btn" type="button" data-act="${act}" aria-label="${label}">${icon(ic, 20)}</button>`;
-  render($('actions'), html`${list && list.mode === 'owner' ? btn('share', 'share', 'Share list') : ''}${list ? btn('list-menu', 'more', 'List options') : searching ? '' : btn('smart-menu', 'more', 'Options')}`);
+  const selectBtn = state.selecting ? html`<button class="ghost" type="button" data-act="select-done">Done</button>`
+    : coarseQ.matches && state.order.length ? html`<button class="ghost" type="button" data-act="select-start">Select</button>` : '';
+  render($('actions'), html`${selectBtn}${list && list.mode === 'owner' ? btn('share', 'share', 'Share list') : ''}${list ? btn('list-menu', 'more', 'List options') : searching ? '' : btn('smart-menu', 'more', 'Options')}`);
 }
 
 function draw() {
@@ -469,6 +493,7 @@ function listMenu(anchor) {
   showMenu([
     { label: 'List info', icon: 'edit', disabled: !canWrite(list), onSelect: () => editList(list) },
     owner && { label: 'Share list', icon: 'people', onSelect: () => shareDialog(list) },
+    { label: 'Select tasks', icon: 'check', disabled: !state.order.length, onSelect: startSelecting },
     { label: state.showDone ? 'Hide completed' : 'Show completed', icon: 'eye', onSelect: () => { state.showDone = !state.showDone; store.set('tasks-showdone', state.showDone ? '1' : ''); draw(); } },
     { separator: true },
     { label: 'Export Markdown', icon: 'download', onSelect: async () => { try { const r = await call('tasks.export', { list: list.id }); download(list.name.replace(/[\\/:*?"<>|]+/g, '-') + '.md', r.markdown); } catch (e) { fail(e); } } },
@@ -485,6 +510,7 @@ function smartMenu(anchor) {
   showMenu([
     { label: 'Import Markdown into a new list', icon: 'upload', onSelect: () => pickFile('.md,.markdown,.txt,text/markdown,text/plain', async (md, name) => { const r = await act('tasks.import', { markdown: md, name: name.replace(/\.(md|markdown|txt)$/i, '') }); if (r) { toast('Imported ' + plural(r.added, 'task')); go({ kind: 'list', id: r.list }); } }) },
     { label: 'New list', icon: 'plus', onSelect: addList },
+    { label: 'Select tasks', icon: 'check', disabled: !state.order.length, onSelect: startSelecting },
   ], { anchor, placement: 'bottom-end' });
 }
 
@@ -539,6 +565,11 @@ document.addEventListener('click', async (e) => {
     case 'share': shareDialog(listOf(state.route.id)); break;
     case 'list-menu': listMenu(b); break;
     case 'smart-menu': smartMenu(b); break;
+    case 'select-start': startSelecting(); break;
+    case 'select-done': stopSelecting(); break;
+    case 'sel-all': state.pick = S.all(state.pick, state.order); paintSelection(); break;
+    case 'sel-menu': { const ids = S.ordered(state.pick, state.order); const items = menuFor(ids); if (items.length) showMenu(items, { anchor: b, placement: 'top' }); break; }
+    case 'sel-clear': stopSelecting(); break;
     case 'swipe-flag': { const t = taskOf(row.dataset.id); row.closest('sol-list')?.closeSwipe?.(row); await act('tasks.update', { id: t.id, flag: !t.flag }); break; }
     case 'swipe-delete': await act('tasks.delete', { ids: [row.dataset.id] }); toast('Deleted'); break;
   }
@@ -572,24 +603,196 @@ $('items').addEventListener('focusin', (e) => {
   if (row && e.target.classList.contains('ttl') && panelQ.matches && state.sel !== row.dataset.id) { state.sel = row.dataset.id; drawDetails(); for (const r of $('items').querySelectorAll('.task')) r.classList.toggle('current', r.dataset.id === state.sel); }
 });
 
-contextMenu($('items'), (ev) => {
-  const row = ev.target.closest('.task');
-  if (!row) return [];
-  const t = taskOf(row.dataset.id), ro = !canWrite(listOf(t.list));
-  const moves = state.lists.filter((l) => canWrite(l) && l.id !== t.list);
+// ---------- selection: one menu builder for right-click, long press, the keyboard and the bar ----------
+
+const rowEl = (id) => [...$('items').querySelectorAll('.task')].find((r) => r.dataset.id === id) || null;
+const selbarShown = () => state.selecting || state.pick.ids.size > 1;
+
+function resetSelection() { state.pick = S.empty(); state.selecting = false; state.gen++; }
+function startSelecting() { state.selecting = true; state.pick = S.clear(state.pick); closeDetails(); state.sel = null; draw(); }
+function stopSelecting() { const was = state.selecting; state.selecting = false; state.pick = S.clear(state.pick); if (was) draw(); else paintSelection(); }
+
+/** Marks selected and busy rows without a redraw (a redraw would cost a title being typed). */
+function paintSelection() {
+  for (const r of $('items').querySelectorAll('.task')) {
+    const on = state.pick.ids.has(r.dataset.id);
+    r.classList.toggle('sel', on);
+    r.setAttribute('aria-selected', String(on));
+    if (state.busy.has(r.dataset.id)) r.setAttribute('aria-busy', 'true'); else r.removeAttribute('aria-busy');
+  }
+  $('items').classList.toggle('selecting', state.selecting);
+  drawSelbar();
+}
+
+/** The selection bar: the count, the actions menu (the same items as right-click and long press),
+ * Select all in Select mode, and Done. It takes the quick-add bar's place while it shows. */
+function drawSelbar() {
+  const bar = $('selbar');
+  const show = selbarShown() && $app.dataset.screen !== 'lists';
+  bar.hidden = !show;
+  $('quick').hidden = show || !state.quickOK;
+  if (!show) return;
+  const n = state.pick.ids.size;
+  const all = n === state.order.length;
+  render(bar, html`<span class="selcount" aria-live="polite">${n ? plural(n, 'task') + ' selected' : 'Tap tasks to select them'}</span>
+    ${state.selecting && !all ? html`<button class="ghost" type="button" data-act="sel-all">Select all</button>` : ''}
+    <button class="ghost" type="button" data-act="sel-menu" ${n && !state.running ? '' : raw('disabled')}>Actions</button>
+    <button class="ghost" type="button" data-act="sel-clear">${state.selecting ? 'Done' : 'Clear'}</button>`);
+}
+
+/** The menu for tasks `ids` (in visible order): one task gets its usual menu, several get only the
+ * operations valid for every one of them. */
+function menuFor(ids) {
+  const ts = ids.map(taskOf).filter(Boolean);
+  if (!ts.length) return [];
+  if (ts.length === 1) return singleMenu(ts[0]);
+  const v = validActions(ts, state.lists);
+  const items = [{ label: plural(ts.length, 'task') + ' selected', disabled: true }, { separator: true }];
+  if (v.complete) items.push({ label: 'Mark as completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, true) });
+  if (v.reopen) items.push({ label: 'Mark as not completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, false) });
+  if (v.moveTo.length) items.push({ separator: true }, ...v.moveTo.slice(0, 8).map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', disabled: state.running, onSelect: () => groupMove(ids, l) })));
+  if (!v.complete && !v.reopen && !v.moveTo.length) items.push({ label: 'No action fits all of these', disabled: true });
+  items.push({ separator: true }, { label: 'Clear selection', icon: 'close', onSelect: stopSelecting });
+  return items;
+}
+
+function singleMenu(t) {
+  const ro = !canWrite(listOf(t.list));
+  const v = validActions([t], state.lists);
   return [
     { label: 'Details', icon: 'info', onSelect: () => { state.sel = t.id; draw(); } },
     { label: t.done ? 'Mark as not completed' : 'Mark as completed', icon: 'check', disabled: ro, onSelect: () => complete(t.id) },
     { label: t.flag ? 'Remove flag' : 'Flag', icon: 'pin', disabled: ro, onSelect: () => act('tasks.update', { id: t.id, flag: !t.flag }) },
-    ...(moves.length && !ro ? [{ separator: true }, ...moves.slice(0, 8).map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => act('tasks.move', { id: t.id, list: l.id }) }))] : []),
+    ...(v.moveTo.length ? [{ separator: true }, ...v.moveTo.slice(0, 8).map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => groupMove([t.id], l) }))] : []),
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: ro, onSelect: () => act('tasks.delete', { ids: [t.id] }) },
   ];
+}
+
+/** What a menu opened on a row acts on: the selection when the row is in it, else only the row. */
+function targetRow(id) {
+  const t = S.targetFor(state.pick, id, state.order);
+  state.pick = t.state;
+  paintSelection();
+  return t.ids;
+}
+
+/** Ends a group action: failures stay selected (if the person is still on the same view). */
+function finishGroup(res, gen, failed, msg) {
+  state.running = false; state.busy.clear();
+  if (gen === state.gen) state.pick = S.keepOnly(state.pick, failed, state.order);
+  paintSelection();
+  toast(msg.text, { kind: msg.kind });
+}
+
+function markBusy(ids) { state.running = true; for (const id of ids) state.busy.add(id); paintSelection(); }
+
+/** Completes (or reopens) each task with its own call: a recurring task writes its own next
+ * occurrence, exactly as completing it alone would; nothing else of the series changes. */
+async function groupComplete(ids, done) {
+  if (state.running) return;
+  const todo = ids.filter((id) => { const t = taskOf(id); return t && t.done !== done; }); // captured before any await
+  if (!todo.length) return;
+  const gen = state.gen;
+  let nexts = 0;
+  markBusy(todo);
+  const res = await runEach(todo, async (id) => { const r = await call('tasks.complete', { id, done }); if (r && r.next) nexts++; });
+  await refresh();
+  finishGroup(res, gen, failedIDs(res), summary(done ? 'Completed' : 'Reopened', todo.length, res, nexts ? ` · ${plural(nexts, 'next occurrence')} scheduled` : ''));
+}
+
+/** Moves tasks to a list, one call each in visible order (so they keep their order), with their
+ * subtasks, recurrence and details (the move action copies them). Several, or any leaving a
+ * shared list, ask first with the count. */
+async function groupMove(ids, list) {
+  if (state.running) return;
+  const ts = ids.map(taskOf).filter(Boolean);
+  const plan = movePlan(ts, list.id); // captured before any await
+  if (!plan.calls.length) { toast('Already in ' + list.name, { kind: 'info' }); return; }
+  const gen = state.gen;
+  const leaving = [...new Set(plan.calls.map((id) => listOf(taskOf(id)?.list)).filter((l) => l && (l.shared || l.mode !== 'owner')).map((l) => l.name))];
+  if (plan.calls.length > 1 || leaving.length) {
+    const subs = Object.values(plan.riders).flat().length + plan.calls.reduce((a, id) => a + (taskOf(id)?.subtasks || 0), 0);
+    const ok = await confirmBox(`Move ${plural(plan.calls.length, 'task')} to “${list.name}”?`,
+      [subs ? 'Their subtasks go with them.' : '', leaving.length ? `They leave ${leaving.join(', ')}, for everyone it is shared with.` : ''].filter(Boolean).join(' ') || 'They keep their dates, repeats and order.', 'Move');
+    if (!ok) return;
+  }
+  markBusy([...plan.calls, ...Object.values(plan.riders).flat()]);
+  const res = await runEach(plan.calls, (id) => call('tasks.move', { id, list: list.id }));
+  await refresh();
+  finishGroup(res, gen, failedIDs(res, plan.riders), summary('Moved', plan.calls.length, res, ' to ' + list.name));
+}
+
+contextMenu($('items'), (ev) => {
+  const row = ev.target.closest('.task');
+  if (!row) return [];
+  return menuFor(targetRow(row.dataset.id));
 });
+
+// Clicks: Shift picks the visible range from the anchor, Ctrl/Cmd toggles one, a tap in Select
+// mode toggles. These run before the row's own controls (capture), so a modified click on a
+// checkbox or title selects instead of completing or editing. A title being edited keeps its
+// native Shift-click text selection. Registered after contextMenu, whose capture handler must
+// swallow the click that ends a long press first.
+const editing = (el) => el && el === document.activeElement && el.matches('input, textarea');
+const mod = (e) => e.shiftKey || e.ctrlKey || e.metaKey;
+$('items').addEventListener('mousedown', (e) => {
+  const row = e.target.closest('.task');
+  if (!row || e.button !== 0 || editing(e.target)) return;
+  if (mod(e) || state.selecting) { e.preventDefault(); row.focus({ preventScroll: true }); } // no text selection, no caret, no drag
+}, true);
+$('items').addEventListener('click', (e) => {
+  const row = e.target.closest('.task');
+  if (!row || editing(e.target)) return;
+  const id = row.dataset.id;
+  if (state.selecting) {
+    e.preventDefault(); e.stopPropagation();
+    state.pick = S.click(state.pick, id, state.order, { shift: e.shiftKey, toggle: true });
+    paintSelection();
+    return;
+  }
+  if (mod(e)) {
+    e.preventDefault(); e.stopPropagation();
+    state.pick = S.click(state.pick, id, state.order, { shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
+    paintSelection();
+    return;
+  }
+  // A plain click on the row itself (not a control) focuses it and clears a selection.
+  if (!e.target.closest('button, input, a, select, textarea, label')) { state.pick = S.click(state.pick, id, state.order); paintSelection(); }
+  else state.pick = { ...state.pick, focus: id, anchor: id };
+}, true);
+$('items').addEventListener('focusin', (e) => {
+  const row = e.target.closest('.task');
+  if (row) state.pick = { ...state.pick, focus: row.dataset.id, anchor: state.pick.anchor ?? row.dataset.id };
+});
+
+/** Keys on a focused row (never inside a title: text keys stay native there). */
+$('items').addEventListener('keydown', (e) => {
+  const row = e.target.classList?.contains('task') ? e.target : null;
+  if (!row) return;
+  const k = e.key, cmd = e.ctrlKey || e.metaKey;
+  const moveTo = { ArrowDown: 1, ArrowUp: -1, Home: 'home', End: 'end' }[k];
+  let handled = true;
+  if (moveTo !== undefined && !cmd && !e.altKey) {
+    state.pick = S.step(state.pick, state.order, moveTo, { shift: e.shiftKey });
+    paintSelection();
+    const r = rowEl(state.pick.focus);
+    if (r) { r.tabIndex = 0; r.focus(); r.scrollIntoView?.({ block: 'nearest' }); }
+  } else if (k === ' ' && !cmd) { state.pick = S.toggleFocus({ ...state.pick, focus: row.dataset.id }, state.order); paintSelection(); }
+  else if ((k === 'a' || k === 'A') && cmd && !e.shiftKey && !e.altKey) { state.pick = S.all(state.pick, state.order); paintSelection(); }
+  else if (k === 'Escape' && (state.pick.ids.size || state.selecting)) stopSelecting();
+  else if (k === 'Enter' && !cmd) { const t = row.querySelector('.ttl'); if (t && !t.readOnly) { t.focus(); t.select(); } }
+  else if (k === 'ContextMenu' || (k === 'F10' && e.shiftKey)) {
+    const ids = targetRow(row.dataset.id), r = row.getBoundingClientRect();
+    const items = menuFor(ids);
+    if (items.length) showMenu(items, { x: r.left + 24, y: r.bottom });
+  } else handled = false;
+  if (handled) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 // Drag to reorder inside a list (mouse; touch uses the swipe actions).
 let dragId = null;
-$('items').addEventListener('dragstart', (e) => { const r = e.target.closest?.('.task'); if (!r || state.route.kind !== 'list') { e.preventDefault(); return; } dragId = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); r.classList.add('dragging'); });
+$('items').addEventListener('dragstart', (e) => { const r = e.target.closest?.('.task'); if (!r || state.route.kind !== 'list' || state.selecting) { e.preventDefault(); return; } dragId = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); r.classList.add('dragging'); });
 $('items').addEventListener('dragend', () => { dragId = null; for (const r of $('items').querySelectorAll('.dragging,.drop-before,.drop-after')) r.classList.remove('dragging', 'drop-before', 'drop-after'); });
 $('items').addEventListener('dragover', (e) => {
   const r = e.target.closest?.('.task');
@@ -627,7 +830,7 @@ $('quick').addEventListener('submit', async (e) => {
 let searchT = 0;
 $('q').addEventListener('input', () => {
   clearTimeout(searchT);
-  searchT = setTimeout(() => { state.query = $('q').value.trim(); if (state.query) $app.dataset.screen = 'list'; else if (phoneQ.matches && !parseHash()) $app.dataset.screen = 'lists'; draw(); }, 80);
+  searchT = setTimeout(() => { state.query = $('q').value.trim(); resetSelection(); if (state.query) $app.dataset.screen = 'list'; else if (phoneQ.matches && !parseHash()) $app.dataset.screen = 'lists'; draw(); }, 80);
 });
 
 document.addEventListener('keydown', (e) => {
@@ -635,10 +838,12 @@ document.addEventListener('keydown', (e) => {
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n' && !$('quick').hidden) { e.preventDefault(); qin.focus(); }
   if (e.key === '/') { e.preventDefault(); $('q').focus(); }
-  if (e.key === 'Escape' && state.sel) { state.sel = null; draw(); }
+  if (e.key === 'Escape' && !e.defaultPrevented && (state.pick.ids.size || state.selecting)) { e.preventDefault(); stopSelecting(); return; }
+  if (e.key === 'Escape' && !e.defaultPrevented && state.sel) { state.sel = null; draw(); }
 });
 
 panelQ.addEventListener('change', () => { closeDetails(); draw(); });
+coarseQ.addEventListener('change', () => draw());
 phoneQ.addEventListener('change', () => { $app.dataset.screen = phoneQ.matches ? (parseHash() ? 'list' : 'lists') : 'list'; draw(); });
 
 // ---------- start ----------

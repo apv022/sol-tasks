@@ -17,22 +17,38 @@ Cover filtered order, disappearing anchor, smart lists, partial failure, subtask
 
 ### Status (2026-12-13)
 
-Step 1 of 3 landed: the selection model (`ui/selection.js`) and group-action logic (`ui/group.js`),
-pure modules with no DOM, and their browser tests (`test/selection.test.js`, 12 tests). Not wired
-into the UI yet.
+Steps 1 and 2 of 3 landed; the gutter marquee with edge scrolling is next.
 
-- Selection keeps focus, anchor and the selected ID set apart; Shift ranges use visible order
-  (filtered rows never join), Ctrl/Cmd toggles, select-all is visible rows only, a vanished anchor
-  falls back to the focus and then to the clicked row, live changes prune hidden IDs.
-- Group actions: only operations valid for the whole selection (complete when all open, reopen
-  when all done, move when every task is writable and none is a subtask without its parent; a
-  subtask whose parent is selected rides along). One call per task, in order, on IDs copied before
-  the first await; failures reported per task and kept selected.
-- Checks: `make check` passed (gofmt, go vet linux and darwin, `go test -race`). New Go test
-  `TestBrowserSuiteRunsEveryTestFile` fails if test/index.html stops importing a test file or
-  make browser-test stops copying testdata/.
-- `make browser-test` NOT run: no browser on the machine this was written on. As a stand-in the
-  browser suite ran under Node: 16 of 16 passed (12 selection, 4 dates). That is not a browser run.
+- `ui/selection.js` keeps focus, anchor and the selected ID set apart; `ui/group.js` decides
+  which group actions are valid and runs them. Both pure, tested in `test/selection.test.js`.
+- `ui/app.js`: Ctrl/Cmd-click toggles, Shift-click takes the visible range, a plain click on a
+  row focuses it and clears the selection. A modified click on a checkbox or title selects (never
+  completes or edits); a title being edited keeps native Shift-click text selection. Rows are
+  keyboard focusable: Up/Down/Home/End move focus across sections, Shift extends, Space toggles,
+  Ctrl/Cmd+A selects visible tasks only while a row has focus (inside a title it is the browser's),
+  Enter edits the title, Esc clears, Shift+F10 or the menu key opens the menu.
+- One menu builder for right-click, long press, the keyboard and the selection bar. Right-click
+  inside the selection keeps it; outside, the selection collapses to that row. Several tasks get
+  only what fits all: Mark as completed (all open), Mark as not completed (all done), Move to a
+  writable list (none read-only; a lone subtask cannot move, one whose parent is selected rides
+  along). One task keeps its usual menu, except that a lone subtask no longer offers Move (it used
+  to detach it from its parent).
+- Touch: "Select tasks" in the list and smart-list menus, and a Select button in the bar on coarse
+  pointers. In Select mode taps toggle, the checkbox, title, drag and swipe are inert, and a
+  selection bar (count, Select all, Actions, Done) takes the quick-add bar's place. Long press
+  gives the same menu.
+- Complete and move: one call per task on IDs captured before the first await, in visible order
+  (drag order in a list), so moved tasks keep their order; subtasks, recurrence and details move
+  with the task (tasks.move copies them). Completing a recurring task writes only its own next
+  occurrence. Moving several, or out of a shared list, asks first with the count. No optimistic
+  success: rows show busy until each call answers; failures stay selected with a count in the
+  message. Switching lists mid-action leaves the new view's selection alone; navigation and search
+  clear the selection.
+- Checks: `make check` passed (gofmt, go vet linux and darwin, `go test -race`).
+- `make browser-test` NOT run: no browser on the machine this was written on. Stand-in only:
+  the suite's pure tests under Node passed 16 of 16 (12 selection, 4 dates); `test/app.test.js`
+  (14 full-page tests on synthetic data through `test/fake-sol.js`) passed 14 of 14 under jsdom.
+  jsdom has no layout engine and is not a browser; run `make browser-test` before relying on it.
+- Not verified on Android hardware or any real touch screen.
 
-Next: wire selection into ui/app.js (clicks, keys, menus, touch Select mode, complete and move),
-then the gutter marquee with edge scrolling.
+Next: the gutter marquee with edge scrolling (step 3), then a real `make browser-test` run.

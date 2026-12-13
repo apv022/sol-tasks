@@ -17,7 +17,7 @@ Cover filtered order, disappearing anchor, smart lists, partial failure, subtask
 
 ### Status (2026-12-13)
 
-All three steps landed in code. Open: a real `make browser-test` run and a phone check (below).
+All three steps landed and pass `make browser-test` in headless Chromium. Open: a Firefox run and a phone check (below).
 
 - `ui/selection.js` keeps focus, anchor and the selected ID set apart; `ui/group.js` decides
   which group actions are valid and runs them. Both pure, tested in `test/selection.test.js`.
@@ -51,16 +51,16 @@ All three steps landed in code. Open: a real `make browser-test` run and a phone
   never start one, so drag reorder, checkboxes and editing are untouched; touch is ignored, so
   normal touch scrolling stays.
 - Checks: `make check` passed (gofmt, go vet linux and darwin, `go test -race`).
-- `make browser-test` NOT run: no browser on the machine this was written on. Stand-in only:
-  the suite's pure tests under Node passed 16 of 16 (12 selection, 4 dates); `test/app.test.js`
-  (16 full-page tests on synthetic data through `test/fake-sol.js`) passed 16 of 16 under jsdom,
-  both as is (the two marquee tests return early there: no layout) and with a fake row layout
-  that drives the marquee and edge scroll. jsdom is not a browser; run `make browser-test`
-  before relying on any of it.
+- `make browser-test`: `PASS 33  apps/app/test` in headless Chromium 158 (window 1280x900), run
+  through `SOL_BROWSER` pointing at a small local script that passes browsertest's Firefox flags
+  to Chromium; no repo change. In a throwaway copy, the two marquee tests were made to fail if
+  they skipped, and still passed, so they ran with real layout; a deliberate failing test was
+  reported as a failed suite. NOT run in Firefox: Mozilla's download sites are blocked on the
+  machine this was written on. Earlier stand-ins: Node 16 of 16, jsdom 16 of 16.
 - Not verified on Android hardware or any real touch screen.
 
-Next: run `make browser-test` (needs headless Firefox, `SOL_BROWSER` or on PATH) and fix what
-it finds in `test/app.test.js`; then try Select mode, long press and the selection bar on an
+Next: run `make browser-test` in Firefox (the repo's default browser) where it is available;
+then try Select mode, long press and the selection bar on an
 Android phone at 360px wide. Later, if wanted: group flag and group delete (delete would need a
 confirm with the count), and Move to a list beyond the first eight in menus.
 Sol: pin the sol-tasks commit that carries this; no SDK change needed (still v0.2.0-beta.6).

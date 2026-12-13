@@ -10,7 +10,7 @@
 </head>
 <body>
 <div id="app" class="tasks" data-screen="lists">
-  <aside id="side" class="glass" aria-label="Lists">
+  <aside id="side" aria-label="Lists">
     <div class="side-head"><sol-nav></sol-nav><input id="q" type="search" placeholder="Search" aria-label="Search tasks" autocomplete="off"></div>
     <div class="side-scroll">
       <div id="tiles" class="tiles" role="list"></div>
@@ -29,13 +29,13 @@
       <div id="banner" class="banner" hidden></div>
       <div id="items"></div>
     </div>
-    <form id="quick" class="quick glass" autocomplete="off">
+    <form id="quick" class="quick" autocomplete="off">
       <button class="add" type="submit" aria-label="Add task"><sol-icon name="plus"></sol-icon></button>
       <div class="field"><input id="quick-in" name="t" placeholder="New task" aria-label="New task, with a date such as tomorrow 9am" enterkeyhint="done"><small id="hint" class="hint" aria-live="polite"></small></div>
     </form>
-    <div id="selbar" class="selbar glass" role="toolbar" aria-label="Selected tasks" hidden></div>
+    <div id="selbar" class="selbar" role="toolbar" aria-label="Selected tasks" hidden></div>
   </main>
-  <aside id="detail" class="detail glass" aria-label="Details" hidden></aside>
+  <aside id="detail" class="detail" aria-label="Details" hidden></aside>
 </div>
 <script type="module" src="/app.js"></script>
 </body>

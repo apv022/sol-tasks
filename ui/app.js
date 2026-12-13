@@ -143,7 +143,7 @@ window.addEventListener('popstate', () => {
 function drawSide() {
   const cur = state.route;
   render($('tiles'), html`${SMART.map((s) => html`<button type="button" class="tile" data-act="smart" data-id="${s.id}" data-color="${s.color}" role="listitem" aria-current="${!state.query && cur.kind === 'smart' && cur.id === s.id}">
-      <span class="tile-top"><span class="disc">${icon(s.icon, 18)}</span><span class="n">${smartCount(s.id)}</span></span><span class="tile-name">${s.name}</span></button>`)}`);
+      <span class="disc">${icon(s.icon, 18)}</span><span class="tile-name">${s.name}</span><span class="n">${smartCount(s.id)}</span></button>`)}`);
   render($('lists'), state.lists.length ? html`${state.lists.map((l) => html`<div class="lrow" data-item data-act="list" data-id="${l.id}" data-color="${l.color}" role="listitem" tabindex="0" aria-current="${!state.query && cur.kind === 'list' && cur.id === l.id}">
       <span class="disc">${icon(l.icon, 16)}</span><span class="lname">${l.name}</span>${l.shared || l.mode !== 'owner' ? html`<span class="lshare" title="${l.mode === 'owner' ? 'Shared' : 'Shared with you'}"><sol-icon name="people"></sol-icon></span>` : ''}<span class="lcount">${l.count || ''}</span></div>`)}`
     : html`<div class="empty small"><p>No lists yet. Add one, or just type a task below.</p></div>`);
@@ -242,6 +242,7 @@ function drawMain() {
   render($('items'), total ? html`${secs.map((s) => html`<section class="sec">${s.title ? html`<h2 class="sec-title ${s.tone || ''}">${s.title}</h2>` : ''}<sol-list class="rows plain" aria-label="${s.title || title}">${s.tasks.map((t) => taskRow(t, showList))}</sol-list></section>`)}` : empty);
   for (const el of $('items').querySelectorAll('.task')) el.dataset.swipeReady = '1';
   $('items').classList.toggle('selecting', state.selecting);
+  $('items').classList.toggle('picking', state.pick.ids.size > 0);
   if (focused) rowEl(focused)?.focus({ preventScroll: true }); // the redraw replaced the row the keyboard was on
   drawBar(list, searching);
   const writable = !searching && (!list || canWrite(list)) && r.id !== 'completed';
@@ -606,7 +607,7 @@ $('items').addEventListener('focusin', (e) => {
 // ---------- selection: one menu builder for right-click, long press, the keyboard and the bar ----------
 
 const rowEl = (id) => [...$('items').querySelectorAll('.task')].find((r) => r.dataset.id === id) || null;
-const selbarShown = () => state.selecting || state.pick.ids.size > 1;
+const selbarShown = () => state.selecting || state.pick.ids.size > 0;
 
 function resetSelection() { state.pick = S.empty(); state.selecting = false; state.gen++; }
 function startSelecting() { state.selecting = true; state.pick = S.clear(state.pick); closeDetails(); state.sel = null; draw(); }
@@ -621,6 +622,7 @@ function paintSelection() {
     if (state.busy.has(r.dataset.id)) r.setAttribute('aria-busy', 'true'); else r.removeAttribute('aria-busy');
   }
   $('items').classList.toggle('selecting', state.selecting);
+  $('items').classList.toggle('picking', state.pick.ids.size > 0);
   drawSelbar();
 }
 
@@ -634,9 +636,9 @@ function drawSelbar() {
   if (!show) return;
   const n = state.pick.ids.size;
   const all = n === state.order.length;
-  render(bar, html`<span class="selcount" aria-live="polite">${n ? plural(n, 'task') + ' selected' : 'Tap tasks to select them'}</span>
+  render(bar, html`<span class="selcount" aria-live="polite">${n ? html`${n} <span class="sc-w">${n === 1 ? 'task' : 'tasks'}</span> selected` : 'Tap tasks to select them'}</span>
     ${state.selecting && !all ? html`<button class="ghost" type="button" data-act="sel-all">Select all</button>` : ''}
-    <button class="ghost" type="button" data-act="sel-menu" ${n && !state.running ? '' : raw('disabled')}>Actions</button>
+    <button class="primary" type="button" data-act="sel-menu" ${n && !state.running ? '' : raw('disabled')}>Actions</button>
     <button class="ghost" type="button" data-act="sel-clear">${state.selecting ? 'Done' : 'Clear'}</button>`);
 }
 

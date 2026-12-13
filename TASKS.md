@@ -5,6 +5,25 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## Tasks · quiet UI: phone check pending
+
+Done 2026-12-13 (desktop browser simulation only, headless Chromium; no emulator, no device): the
+lists are flat rows (smart lists are no longer a tile grid; the open list or smart list is a soft
+fill, no accent block or ring); titles and counts are neutral; the quick-add bar and the one
+selection bar are flat fills, no shadow, no glass. The bar shows only while something is selected
+(now from the first selected task, not the second) and replaces quick add; Actions is its one
+primary button. Selected rows are a soft fill plus a checked ring, no leading accent bar. At 320px
+the bar is one row ("1 selected", Select all, Actions, Done). Selection model, recurrence, drag
+reorder, Select mode, marquee and keyboard are untouched (all 33 earlier tests pass). Playbook
+checklist.html walked: flat surfaces, accent only for the primary action, selection and focus (the
+list colours stay on checkbox rings and list discs, as list identity).
+
+- make check: all Go tests pass. make browser-test (SOL_BROWSER = headless Chromium wrapper
+  dropping the Firefox flags): PASS 35 (33 before + 2 in test/quiet.test.js, run in a 320px and a
+  360px frame on long titles: bar hidden with no selection, shown with one, no sideways overflow).
+- Manual phone checks still to do: Select mode and the one-row bar on a real 320/360px phone,
+  long press menu, soft keyboard over quick add, swipe actions, 200% zoom.
+
 ## Tasks · reliable range selection and group actions
 
 Repo apv022/sol-tasks. The browser fixture (testdata/dates.json, 2d5cac5) is merged. Own ui/app.js, styles, relevant markup and test/. Preserve current drag ordering, task details and recurrence.

@@ -5,6 +5,20 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## Beta 9: mobile “Today” task lands on tomorrow after sync
+
+- [ ] **APV’s beta 8 report (Dec 13 evening, local):** creating a task for Today on the phone
+  made it appear under both Today and Tomorrow, but both section headings said Today. It synced
+  to the laptop, where APV found it scheduled for Tomorrow rather than under Today. APV referred
+  to mobile Notes; reproduce there if it can create a task, and compare with creation in Tasks.
+  The exact entry point, whether there are two stored task IDs, and the cause are unverified.
+- [ ] Reproduce with disposable data on mobile and desktop when local date and UTC date differ
+  (e.g. 8:43 p.m. on Dec 13 at UTC−07). Compare the date sent at creation, the synced record and
+  task ID, and the date/label of each rendered group. Test local midnight and refresh/reconnect.
+  A Today task should stay on the intended local calendar date, show once on both devices under
+  the correct label, and become overdue when appropriate without changing its saved date.
+  Preserve existing tasks; don't automatically delete duplicates or change stored dates.
+
 ## Beta 8: phone list launcher (local)
 
 The open-list header uses the shared Sol switcher when the sidebar is hidden. New 320 and

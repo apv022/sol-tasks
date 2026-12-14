@@ -61,7 +61,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // ---------- data ----------
 
 function adopt(snap) {
-  state.rev = snap.rev; state.today = snap.today; state.lists = snap.lists; state.tasks = snap.tasks;
+  state.rev = snap.rev; state.today = ymd(new Date()); // today is this device's calendar day, never the host's (snap.today): a host in UTC is a day ahead of a phone in the evening
+  state.lists = snap.lists; state.tasks = snap.tasks;
   if (state.route.kind === 'list' && !state.lists.some((l) => l.id === state.route.id)) go({ kind: 'smart', id: 'today' }, true);
   if (state.sel && !state.tasks.some((t) => t.id === state.sel)) state.sel = null;
 }
@@ -73,7 +74,7 @@ async function refresh() {
   refreshing = (async () => {
     try {
       const snap = await call('tasks.snapshot', {});
-      if (snap.rev !== state.rev || snap.today !== state.today) {
+      if (snap.rev !== state.rev || ymd(new Date()) !== state.today) {
         adopt(snap); draw();
         try { localStorage.setItem('tasks-cache', JSON.stringify(snap)); } catch { /* optional */ }
       }
@@ -180,7 +181,7 @@ function sections() {
       const g = groups.find((x) => x.key === key);
       if (g) g.tasks.push(t); else groups.push({ key, title, tone: key === 'overdue' ? 'bad' : '', tasks: [t] });
     }
-    if (r.id === 'today') for (const g of groups) if (g.key !== 'overdue') g.title = groups.length > 1 ? 'Today' : '';
+    if (r.id === 'today') for (const g of groups) if (g.key === state.today) g.title = groups.length > 1 ? 'Today' : '';
     return groups;
   }
   return [{ title: '', tasks: ts }];

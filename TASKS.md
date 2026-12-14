@@ -5,19 +5,21 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
-## Beta 9: mobile “Today” task lands on tomorrow after sync
+## Beta 9: Today task landing on tomorrow (fixed locally, not pushed)
 
-- [ ] **APV’s beta 8 report (Dec 13 evening, local):** creating a task for Today on the phone
-  made it appear under both Today and Tomorrow, but both section headings said Today. It synced
-  to the laptop, where APV found it scheduled for Tomorrow rather than under Today. APV referred
-  to mobile Notes; reproduce there if it can create a task, and compare with creation in Tasks.
-  The exact entry point, whether there are two stored task IDs, and the cause are unverified.
-- [ ] Reproduce with disposable data on mobile and desktop when local date and UTC date differ
-  (e.g. 8:43 p.m. on Dec 13 at UTC−07). Compare the date sent at creation, the synced record and
-  task ID, and the date/label of each rendered group. Test local midnight and refresh/reconnect.
-  A Today task should stay on the intended local calendar date, show once on both devices under
-  the correct label, and become overdue when appropriate without changing its saved date.
-  Preserve existing tasks; don't automatically delete duplicates or change stored dates.
+**Cause:** `ui/app.js` `adopt()` took "today" from the host's snapshot (`snap.today`, Go `a.now()` in
+`time.Local`, actions.go:199) while labels (`formatDay`, `new Date()`) used the browser's local clock. On the
+phone the host zone is UTC, so at 8:43 p.m. Dec 13 local the host said Dec 14: quick add in Today saved
+`due = state.today` (Dec 14, app.js quickAdd), Today listed `due <= Dec 14`, and the label code forced
+every non-overdue Today group to the heading "Today" whenever there were two groups. Laptop (local zone
+right) showed Dec 14 as Tomorrow. Fix: `state.today = ymd(new Date())`, refreshed when the local day
+changes; headings only forced to "Today" for the group dated today.
+**Duplicates:** no code path draws one task ID twice (groups are keyed by date, each task is in one
+group), so the report was two stored tasks (one dated Dec 13, one Dec 14), or the one new task plus an
+earlier Today task; not verified on the device. Nothing deleted or rewritten; existing tasks render by their
+own saved dates.
+Remaining: Go-side `NextDue` (recurring completion) and CLI `tasks.today` still use the host zone; Sol
+should give the Android host process the phone's zone (TZ) so they agree. Phone repro by APV pending.
 
 ## Beta 8: phone list launcher (local)
 

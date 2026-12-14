@@ -582,3 +582,31 @@ func TestNonSelfCallerRefused(t *testing.T) {
 		t.Errorf("non-self call: %d %s", w.Code, w.Body)
 	}
 }
+
+// A task added for the host's local day keeps that date as the day turns in UTC: at 20:43 on Dec 13
+// in Los Angeles it is already Dec 14 UTC, and the snapshot's "today" and Today both follow Loc.
+func TestTodayFollowsHostZone(t *testing.T) {
+	e := newEnv(t)
+	e.clk.set(time.Date(2026, 12, 14, 4, 43, 0, 0, time.UTC)) // 2026-12-13 20:43 in Los Angeles
+	a := start(t, e.alice.Devices[0], e.clk, "", false)
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	a.loc = la
+	lid := listID(t, a, "Zone")
+	call(t, a, "tasks.add", map[string]any{"title": "dated today", "list": lid, "due": "2026-12-13"})
+	call(t, a, "tasks.add", map[string]any{"title": "dated tomorrow", "list": lid, "due": "2026-12-14"})
+	if got := call(t, a, "tasks.snapshot", nil)["today"]; got != "2026-12-13" {
+		t.Errorf("snapshot today = %v, want 2026-12-13", got)
+	}
+	got := strings.Join(titles(tasksOf(t, call(t, a, "tasks.list", map[string]any{"smart": "today"}))), ",")
+	if got != "dated today" {
+		t.Errorf("today = %q", got)
+	}
+	for _, x := range tasksOf(t, call(t, a, "tasks.list", map[string]any{"smart": "scheduled"})) {
+		if x["overdue"] == true {
+			t.Errorf("%v overdue before its day ended", x["title"])
+		}
+	}
+}

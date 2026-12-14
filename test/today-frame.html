@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>today frame</title>
+<script type="importmap">{"imports": {"/sol.js": "./fake-sol.js", "/kit/kit.js": "../../../ui/kit/kit.js", "/dates.js": "../ui/dates.js", "/selection.js": "../ui/selection.js", "/group.js": "../ui/group.js"}}</script>
+<link rel="stylesheet" href="../../../ui/kit/tokens.css">
+<link rel="stylesheet" href="../../../ui/kit/kit.css">
+<link rel="stylesheet" href="../ui/app.css">
+<body>
+<script type="module">
+// The real app on synthetic data at a fixed local wall clock (window.nowLocal, set by the test) while
+// the fake host answers with a different "today" (window.hostToday): the phone case where the host
+// process runs in UTC and the person's evening is already the next day there.
+import { fake } from './fake-sol.js';
+window.fake = fake;
+window.nowLocal = [2026, 11, 13, 20, 43]; // 2026-12-13 20:43 local, whatever zone this browser is in
+window.hostToday = '2026-12-14';
+const RealDate = Date;
+const fixed = () => new RealDate(...window.nowLocal);
+window.Date = class extends RealDate {
+  constructor(...a) { if (a.length) super(...a); else super(fixed().getTime()); }
+  static now() { return fixed().getTime(); }
+};
+window.tasks = [];
+const T = (id, title, extra = {}) => ({ id, list: 'home', list_name: 'Home', list_color: 'blue', title, notes: '', due: '', time: '', repeat: '', flag: false, done: false, done_at: 0, parent: '', order: 1024, subtasks: 0, subtasks_done: 0, overdue: false, ...extra });
+window.T = T;
+window.rev = 1;
+fake.snapshot = () => ({ rev: window.rev, today: window.hostToday, lists: [{ id: 'home', name: 'Home', color: 'blue', icon: 'list', mode: 'owner', count: window.tasks.length, shared: false, members: [] }], tasks: window.tasks.map((t) => ({ ...t })) });
+fake.answer = (name, a) => {
+  if (name === 'tasks.add') { const t = T('new' + window.tasks.length, a.title, { due: a.due || '', time: a.time || '' }); window.tasks.push(t); window.rev++; return { task: t }; }
+  return {};
+};
+localStorage.removeItem('tasks-cache');
+history.replaceState(null, '', '#/smart/today');
+const page = new DOMParser().parseFromString(await (await fetch('../ui/index.html')).text(), 'text/html');
+document.body.prepend(document.importNode(page.getElementById('app'), true));
+await import('../ui/app.js');
+setTimeout(() => { window.frameReady = true; }, 100);
+</script>

@@ -1,0 +1,76 @@
+// Today on a phone whose host answers in another zone: at 20:43 local on Dec 13 the host (UTC)
+// already says Dec 14. The page's own local calendar decides Today, labels and overdue; a task
+// added for Today keeps its local date, shows once, and goes overdue at local midnight without
+// its saved date changing.
+import { test, assert } from '../../../ui/kit/testing.js';
+
+const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+async function frame(width, setup) {
+  const f = document.createElement('iframe');
+  Object.assign(f.style, { width: width + 'px', height: '700px', border: '0', position: 'absolute', left: '0', top: '0', visibility: 'hidden' });
+  f.src = 'today-frame.html';
+  document.body.append(f);
+  for (let i = 0; i < 100 && !f.contentWindow.frameReady; i++) await tick(50);
+  const w = f.contentWindow;
+  assert.ok(w.frameReady, 'frame loaded');
+  return { w, d: f.contentDocument, done: () => f.remove() };
+}
+const rows = (d) => [...d.querySelectorAll('#items .task')].map((r) => r.dataset.id);
+const heads = (d) => [...d.querySelectorAll('#items h2, #items .group-title, #items .sec')].map((h) => h.textContent.trim());
+const dueText = (d, id) => d.querySelector(`#items .task[data-id="${id}"]`)?.textContent || '';
+
+async function addToday(w, d, text) {
+  const q = d.getElementById('quick-in');
+  q.value = text;
+  d.getElementById('quick').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await tick(200);
+}
+
+test('Today at 20:43 local with the host already on the next day: a new Today task is dated the local day, shown once', async () => {
+  const { w, d, done } = await frame(360);
+  w.tasks.push(w.T('old', 'Old', { due: '2026-12-13' }), w.T('laptop', 'Laptop tomorrow', { due: '2026-12-14' }));
+  w.rev++;
+  w.fake.listeners[0]({ type: 'feed' });
+  await tick(300);
+  await addToday(w, d, 'Buy milk');
+  const add = w.fake.calls.filter(([n]) => n === 'tasks.add').map(([, a]) => a);
+  assert.equal(add.length, 1, 'one add call');
+  assert.equal(add[0].due, '2026-12-13', 'dated the local calendar day, not the host day');
+  const ids = rows(d);
+  assert.equal(ids.filter((i) => i === 'new2').length, 1, 'the new task is drawn once: ' + ids);
+  assert.equal(new Set(ids).size, ids.length, 'no row twice: ' + ids);
+  assert.ok(!ids.includes('laptop'), 'a task for local tomorrow is not in Today: ' + ids);
+  assert.ok(!/Tomorrow/.test(d.getElementById('items').textContent), 'no Tomorrow label in Today');
+  assert.ok(/Today/.test(dueText(d, 'new2')), 'its label says Today: ' + dueText(d, 'new2'));
+  done();
+});
+
+test('Local midnight: the Today task turns overdue, its saved date is untouched, tomorrow\'s becomes Today', async () => {
+  const { w, d, done } = await frame(360);
+  w.tasks.push(w.T('old', 'Old', { due: '2026-12-13' }), w.T('next', 'Next', { due: '2026-12-14' }));
+  w.rev++;
+  w.nowLocal = [2026, 11, 14, 0, 5];
+  w.hostToday = '2026-12-14';
+  w.fake.listeners[0]({ type: 'feed' });
+  await tick(300);
+  assert.deepEqual(rows(d), ['old', 'next'], 'both listed once');
+  assert.ok(/Overdue/.test(d.getElementById('items').textContent), 'old is under Overdue');
+  assert.ok(/Yesterday/.test(dueText(d, 'old')), 'old labelled by its own day: ' + dueText(d, 'old'));
+  assert.ok(/Today/.test(dueText(d, 'next')), 'next is Today now: ' + dueText(d, 'next'));
+  assert.equal(w.fake.calls.filter(([n]) => n === 'tasks.update').length, 0, 'no stored date rewritten');
+  assert.equal(w.tasks.find((t) => t.id === 'old').due, '2026-12-13', 'saved date unchanged');
+  done();
+});
+
+test('Host behind the person (host says Dec 13 at 00:30 Dec 14 local): local day still decides', async () => {
+  const { w, d, done } = await frame(360);
+  w.tasks.push(w.T('old', 'Old', { due: '2026-12-13' }), w.T('next', 'Next', { due: '2026-12-14' }));
+  w.rev++;
+  w.nowLocal = [2026, 11, 14, 0, 30];
+  w.hostToday = '2026-12-13';
+  w.fake.listeners[0]({ type: 'feed' });
+  await tick(300);
+  assert.deepEqual(rows(d), ['old', 'next']);
+  assert.ok(/Today/.test(dueText(d, 'next')), dueText(d, 'next'));
+  done();
+});

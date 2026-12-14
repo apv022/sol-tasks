@@ -14,6 +14,10 @@ unverified. Not pushed or pinned.
 
 ## Tasks · quiet UI: phone check pending
 
+**Physical Android beta 8 (APV):** selecting multiple tasks, then Actions → Mark as completed,
+worked. The route was not obvious on first try; retain a clear completion label in the selection
+UI during the beta 9 polish. This does not cover reorder or recurring tasks.
+
 Done 2026-12-13 (desktop browser simulation only, headless Chromium; no emulator, no device): the
 lists are flat rows (smart lists are no longer a tile grid; the open list or smart list is a soft
 fill, no accent block or ring); titles and counts are neutral; the quick-add bar and the one

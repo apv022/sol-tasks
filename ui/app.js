@@ -570,6 +570,7 @@ document.addEventListener('click', async (e) => {
     case 'select-start': startSelecting(); break;
     case 'select-done': stopSelecting(); break;
     case 'sel-all': state.pick = S.all(state.pick, state.order); paintSelection(); break;
+    case 'sel-complete': { const ids = S.ordered(state.pick, state.order); if (validActions(ids.map(taskOf).filter(Boolean), state.lists).complete) groupComplete(ids, true); break; }
     case 'sel-menu': { const ids = S.ordered(state.pick, state.order); const items = menuFor(ids); if (items.length) showMenu(items, { anchor: b, placement: 'top' }); break; }
     case 'sel-clear': stopSelecting(); break;
     case 'swipe-flag': { const t = taskOf(row.dataset.id); row.closest('sol-list')?.closeSwipe?.(row); await act('tasks.update', { id: t.id, flag: !t.flag }); break; }
@@ -637,8 +638,11 @@ function drawSelbar() {
   if (!show) return;
   const n = state.pick.ids.size;
   const all = n === state.order.length;
+  const ids = S.ordered(state.pick, state.order);
+  const canComplete = ids.length > 1 && validActions(ids.map(taskOf).filter(Boolean), state.lists).complete;
   render(bar, html`<span class="selcount" aria-live="polite">${n ? html`${n} <span class="sc-w">${n === 1 ? 'task' : 'tasks'}</span> selected` : 'Tap tasks to select them'}</span>
     ${state.selecting && !all ? html`<button class="ghost" type="button" data-act="sel-all">Select all</button>` : ''}
+    ${canComplete ? html`<button class="ghost" type="button" data-act="sel-complete" ${state.running ? raw('disabled') : ''}>Complete</button>` : ''}
     <button class="primary" type="button" data-act="sel-menu" ${n && !state.running ? '' : raw('disabled')}>Actions</button>
     <button class="ghost" type="button" data-act="sel-clear">${state.selecting ? 'Done' : 'Clear'}</button>`);
 }

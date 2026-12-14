@@ -1,7 +1,7 @@
 // Today on a phone whose host answers in another zone: at 20:43 local on Dec 13 the host (UTC)
 // already says Dec 14. The page's own local calendar decides Today, labels and overdue; a task
 // added for Today keeps its local date, shows once, and goes overdue at local midnight without
-// its saved date changing.
+// its saved date changing. Also: the selection bar's direct Complete button at 320px.
 import { test, assert } from '../../../ui/kit/testing.js';
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,5 +72,26 @@ test('Host behind the person (host says Dec 13 at 00:30 Dec 14 local): local day
   await tick(300);
   assert.deepEqual(rows(d), ['old', 'next']);
   assert.ok(/Today/.test(dueText(d, 'next')), dueText(d, 'next'));
+  done();
+});
+
+test('Selection bar at 320px: a direct Complete button, valid only when it fits the whole selection', async () => {
+  const { w, d, done } = await frame(320);
+  w.tasks.push(w.T('a', 'Alpha', { due: '2026-12-13' }), w.T('b', 'Bravo', { due: '2026-12-13' }), w.T('c', 'Charlie', { due: '2026-12-13', done: true, done_at: 1 }));
+  w.rev++;
+  w.fake.listeners[0]({ type: 'feed' });
+  await tick(300);
+  const ev = (el, type, o = {}) => el.dispatchEvent(new w.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, detail: 1, ...o }));
+  for (const id of ['a', 'b']) { const t = d.querySelector(`#items .task[data-id="${id}"] .tbody`); ev(t, 'mousedown', { ctrlKey: true }); ev(t, 'click', { ctrlKey: true }); }
+  await tick(50);
+  const bar = d.getElementById('selbar');
+  const btn = [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Complete');
+  assert.ok(btn, 'bar has Complete: ' + bar.textContent);
+  assert.ok(bar.scrollWidth <= bar.clientWidth + 1, 'bar fits at 320px');
+  assert.ok([...bar.querySelectorAll('button')].every((b) => b.getBoundingClientRect().right <= 320), 'buttons inside 320px');
+  btn.click();
+  await tick(300);
+  const done_ = w.fake.calls.filter(([n]) => n === 'tasks.complete').map(([, a]) => a.id).sort();
+  assert.deepEqual(done_, ['a', 'b'], 'completes both selected');
   done();
 });

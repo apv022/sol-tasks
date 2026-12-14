@@ -609,4 +609,13 @@ func TestTodayFollowsHostZone(t *testing.T) {
 			t.Errorf("%v overdue before its day ended", x["title"])
 		}
 	}
+	// Completing a daily task with no date at that instant: the next one is the local tomorrow
+	// (Dec 14), not the UTC tomorrow (Dec 15). The CLI's tasks.today names the local day too.
+	rid := id(call(t, a, "tasks.add", map[string]any{"title": "daily", "list": lid, "repeat": "daily"}), "task")
+	if next := call(t, a, "tasks.complete", map[string]any{"id": rid})["next"].(map[string]any); next["due"] != "2026-12-14" {
+		t.Errorf("next daily due = %v, want 2026-12-14", next["due"])
+	}
+	if got := call(t, a, "tasks.today", nil)["date"]; got != "2026-12-13" {
+		t.Errorf("tasks.today date = %v, want 2026-12-13", got)
+	}
 }

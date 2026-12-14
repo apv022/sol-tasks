@@ -18,8 +18,12 @@ changes; headings only forced to "Today" for the group dated today.
 group), so the report was two stored tasks (one dated Dec 13, one Dec 14), or the one new task plus an
 earlier Today task; not verified on the device. Nothing deleted or rewritten; existing tasks render by their
 own saved dates.
-Remaining: Go-side `NextDue` (recurring completion) and CLI `tasks.today` still use the host zone; Sol
-should give the Android host process the phone's zone (TZ) so they agree. Phone repro by APV pending.
+Go side: `NextDue` and `tasks.today` use `Loc` (time.Local under Sol). Bundled Tasks runs inside the Sol
+node, and Sol `154048f` (local, unpushed) starts the Android node with `TZ` = the phone's zone and embeds
+tzdata, so the host and the UI agree. `TestTodayFollowsHostZone` now also checks a daily task completed
+at 20:43 Dec 13 LA (04:43 UTC Dec 14) comes back Dec 14, and `tasks.today` says Dec 13 (commit with this
+note; `make check` green). Next (APV, phone, after 8 p.m. local): quick add in Today stays under Today;
+complete a daily task and the next one is tomorrow; laptop agrees.
 
 ## Beta 8: phone list launcher (local)
 

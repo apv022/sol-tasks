@@ -114,3 +114,5 @@ then try Select mode, long press and the selection bar on an
 Android phone at 360px wide. Later, if wanted: group flag and group delete (delete would need a
 confirm with the count), and Move to a list beyond the first eight in menus.
 Sol: pin the sol-tasks commit that carries this; no SDK change needed (still v0.2.0-beta.6).
+
+Sol v0.3.0 db3a095 includes 80ceb5f. Local browser suite passed. Bundled updates dispatch from main to Sol. Workflow lint passed. Hosted dispatch awaits SOL_DISPATCH_TOKEN. No separate app tag.

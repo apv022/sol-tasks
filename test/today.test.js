@@ -95,3 +95,33 @@ test('Selection bar at 320px: a direct Complete button, valid only when it fits 
   assert.deepEqual(done_, ['a', 'b'], 'completes both selected');
   done();
 });
+
+test('Tasks move menu exposes more than eight destinations at phone width', async () => {
+  const { w, d, done } = await frame(320);
+  try {
+    w.extraLists = Array.from({ length: 20 }, (_, i) => ({
+      id: 'extra' + i, name: 'Destination ' + i, mode: i === 18 ? 'read' : 'owner',
+      color: 'blue', icon: 'list', count: 0, shared: false, members: [],
+    }));
+    w.tasks.push(w.T('move', 'Move me', { due: '2026-12-13' }));
+    w.rev++;
+    w.fake.listeners[0]({ type: 'feed' });
+    await tick(300);
+    const row = d.querySelector('.task[data-id="move"]');
+    assert.ok(row, 'task visible');
+    row.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 100 }));
+    const menu = d.querySelector('[role="menu"]');
+    assert.ok(menu, 'context menu visible');
+    const items = [...menu.querySelectorAll('[role="menuitem"]')];
+    const last = items.find((el) => el.textContent.trim() === 'Move to Destination 19');
+    assert.ok(last, 'the last writable list is present');
+    assert.ok(!items.some((el) => el.textContent.trim() === 'Move to Destination 18'), 'read-only list stays unavailable');
+    assert.ok(menu.scrollHeight > menu.clientHeight, 'long menu scrolls rather than clipping offscreen');
+    assert.ok(menu.getBoundingClientRect().bottom <= w.innerHeight, 'menu fits inside viewport');
+    menu.scrollTop = menu.scrollHeight;
+    assert.ok(menu.scrollTop > 0, 'the menu can scroll to later options');
+    last.click();
+    await tick(100);
+    assert.deepEqual(w.fake.calls.find(([name]) => name === 'tasks.move'), ['tasks.move', { id: 'move', list: 'extra19' }]);
+  } finally { done(); }
+});

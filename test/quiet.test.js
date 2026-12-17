@@ -3,9 +3,9 @@
 import { test, assert } from '../../../ui/kit/testing.js';
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
-async function frame(width) {
+async function frame(width, height = 700) {
   const f = document.createElement('iframe');
-  Object.assign(f.style, { width: width + 'px', height: '700px', border: '0', position: 'absolute', left: '0', top: '0', visibility: 'hidden' });
+  Object.assign(f.style, { width: width + 'px', height: height + 'px', border: '0', position: 'absolute', left: '0', top: '0', visibility: 'hidden' });
   f.src = 'frame.html';
   document.body.append(f);
   for (let i = 0; i < 100 && !f.contentWindow.frameReady; i++) await tick(50);
@@ -54,3 +54,28 @@ for (const width of [320, 360]) {
     done();
   });
 }
+
+
+test('large text at 320px: bulk count and all actions remain visible and usable', async () => {
+  const { w, d, done } = await frame(320, 340);
+  try {
+    const bar = d.getElementById('selbar');
+    for (const id of ['a', 'b']) {
+      const t = d.querySelector('#items .task[data-id="' + id + '"] .tbody');
+      ev(w, t, 'mousedown', { ctrlKey: true }); ev(w, t, 'click', { ctrlKey: true });
+    }
+    const count = bar.querySelector('.selcount');
+    const buttons = [...bar.querySelectorAll('button')];
+    for (const el of [count, ...buttons]) el.style.fontSize = (parseFloat(w.getComputedStyle(el).fontSize) * 2) + 'px';
+    assert.ok(count.clientWidth > 0 && count.scrollWidth <= count.clientWidth + 1, 'count fits without truncation');
+    const bounds = bar.getBoundingClientRect();
+    assert.ok(buttons.length >= 3, 'Complete, Actions and Clear are shown');
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      assert.ok(rect.width >= 44 && rect.height >= 44, 'touch-sized control');
+      assert.ok(rect.left >= bounds.left && rect.right <= bounds.right + 1 && rect.bottom <= w.innerHeight, 'control stays in view');
+    }
+    bar.querySelector('[data-act="sel-clear"]').click();
+    assert.ok(bar.hidden, 'clear still works');
+  } finally { done(); }
+});

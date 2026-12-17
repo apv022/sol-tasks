@@ -22,10 +22,11 @@ window.Date = class extends RealDate {
   static now() { return fixed().getTime(); }
 };
 window.tasks = [];
+window.extraLists = [];
 const T = (id, title, extra = {}) => ({ id, list: 'home', list_name: 'Home', list_color: 'blue', title, notes: '', due: '', time: '', repeat: '', flag: false, done: false, done_at: 0, parent: '', order: 1024, subtasks: 0, subtasks_done: 0, overdue: false, ...extra });
 window.T = T;
 window.rev = 1;
-fake.snapshot = () => ({ rev: window.rev, today: window.hostToday, lists: [{ id: 'home', name: 'Home', color: 'blue', icon: 'list', mode: 'owner', count: window.tasks.length, shared: false, members: [] }], tasks: window.tasks.map((t) => ({ ...t })) });
+fake.snapshot = () => ({ rev: window.rev, today: window.hostToday, lists: [{ id: 'home', name: 'Home', color: 'blue', icon: 'list', mode: 'owner', count: window.tasks.length, shared: false, members: [] }, ...window.extraLists], tasks: window.tasks.map((t) => ({ ...t })) });
 fake.answer = (name, a) => {
   if (name === 'tasks.add') { const t = T('new' + window.tasks.length, a.title, { due: a.due || '', time: a.time || '' }); window.tasks.push(t); window.rev++; return { task: t }; }
   return {};

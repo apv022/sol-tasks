@@ -657,7 +657,7 @@ function menuFor(ids) {
   const items = [{ label: plural(ts.length, 'task') + ' selected', disabled: true }, { separator: true }];
   if (v.complete) items.push({ label: 'Mark as completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, true) });
   if (v.reopen) items.push({ label: 'Mark as not completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, false) });
-  if (v.moveTo.length) items.push({ separator: true }, ...v.moveTo.slice(0, 8).map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', disabled: state.running, onSelect: () => groupMove(ids, l) })));
+  if (v.moveTo.length) items.push({ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', disabled: state.running, onSelect: () => groupMove(ids, l) })));
   if (!v.complete && !v.reopen && !v.moveTo.length) items.push({ label: 'No action fits all of these', disabled: true });
   items.push({ separator: true }, { label: 'Clear selection', icon: 'close', onSelect: stopSelecting });
   return items;
@@ -670,7 +670,7 @@ function singleMenu(t) {
     { label: 'Details', icon: 'info', onSelect: () => { state.sel = t.id; draw(); } },
     { label: t.done ? 'Mark as not completed' : 'Mark as completed', icon: 'check', disabled: ro, onSelect: () => complete(t.id) },
     { label: t.flag ? 'Remove flag' : 'Flag', icon: 'pin', disabled: ro, onSelect: () => act('tasks.update', { id: t.id, flag: !t.flag }) },
-    ...(v.moveTo.length ? [{ separator: true }, ...v.moveTo.slice(0, 8).map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => groupMove([t.id], l) }))] : []),
+    ...(v.moveTo.length ? [{ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => groupMove([t.id], l) }))] : []),
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: ro, onSelect: () => act('tasks.delete', { ids: [t.id] }) },
   ];

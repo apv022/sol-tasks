@@ -205,11 +205,14 @@
   .check { width: 26px; height: 26px; min-width: 26px; min-height: 26px; }
   .quick { margin: 0 var(--space-3) calc(var(--space-3) + var(--safe-bottom)); }
   .selbar { margin: 0 var(--space-3) calc(var(--space-3) + var(--safe-bottom)); padding-left: var(--space-2); }
-  .selbar { flex-wrap: nowrap; gap: 0; }
-  .selbar .selcount { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-footnote); }
-  .selbar button { min-height: 44px; min-width: 0; padding: 0 var(--space-2); flex: none; }
+  .selbar { gap: 0 var(--space-1); }
+  .selbar .selcount { flex: 1 1 max-content; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-footnote); }
+  .selbar button { min-height: 44px; min-width: 44px; max-width: 100%; padding: 0 var(--space-2); flex: none; white-space: normal; overflow-wrap: anywhere; }
   .task .pick { width: 26px; height: 26px; }
   .quick input { min-height: 44px; font-size: var(--fs-body); }
   .group .line { min-height: 44px; }
 }
 @media (max-width: 400px) { .selbar .sc-w { display: none; } .selbar button { padding: 0 6px; } }
+
+/* A move menu can contain every writable list without running off the phone screen. */
+.menu { animation: none; box-sizing: border-box; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }

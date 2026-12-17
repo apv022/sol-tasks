@@ -120,3 +120,7 @@ Sol v0.3.0 db3a095 includes 80ceb5f. Local browser suite passed. Bundled updates
 ## Signed Latest bundle checks
 
 Owner pushes to main that touch imported Go sources, module metadata, app.json or ui/ must pass make check before notifying Sol. Manual runs only test the app. Local make check and actionlint passed. Add SOL_DISPATCH_TOKEN to this repo’s protected bundle-dispatch environment secrets (main branch only) for live bundle-changed dispatch (apv022 identity, Contents write on apv022/sol only). Verify the next product push updates Sol’s pin.
+
+- Move menus no longer truncate destinations at eight. The scrollable menu fits 320px, retains read-only filtering, and sends the selected destination through the existing action. make check and 42 Firefox checks passed; physical touch remains unverified.
+
+- The phone selection toolbar wraps rather than clipping its count or actions. Go checks and 43 Firefox checks passed, including a 320×340 viewport with doubled toolbar text and 44px touch targets. Real Android font scaling and touch remain unverified.

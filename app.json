@@ -30,7 +30,7 @@
     {"name": "tasks.delete", "description": "Delete tasks (and their subtasks) from all devices.",
      "input": {"type": "object", "required": ["ids"], "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}, "effect": "destructive", "approval": "agents"},
     {"name": "tasks.move", "description": "Move a task to another list (list), or to a position in its list (before or after another task's id).",
-     "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "list": {"type": "string"}, "before": {"type": "string"}, "after": {"type": "string"}}}, "effect": "write"},
+     "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "list": {"type": "string"}, "from": {"type": "string", "description": "Expected source list ID. Reject the move if the task has changed lists."}, "before": {"type": "string"}, "after": {"type": "string"}}}, "effect": "write"},
     {"name": "tasks.search", "description": "Find tasks by words in the title, notes or list name (all words must match), completed ones included.",
      "input": {"type": "object", "required": ["query"], "properties": {"query": {"type": "string"}}}, "effect": "read", "columns": ["id", "title", "due", "list_name", "done"]},
     {"name": "tasks.today", "description": "What is due today, plus what is overdue.",

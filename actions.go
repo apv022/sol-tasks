@@ -654,7 +654,7 @@ func (a *App) actDelete(ctx context.Context, c sol.Call) (any, error) {
 
 func (a *App) actMove(ctx context.Context, c sol.Call) (any, error) {
 	var in struct {
-		ID, List, Before, After string
+		ID, List, From, Before, After string
 	}
 	if err := c.Decode(&in); err != nil {
 		return nil, bad("%v", err)
@@ -662,6 +662,9 @@ func (a *App) actMove(ctx context.Context, c sol.Call) (any, error) {
 	src, t, err := a.findTask(in.ID)
 	if err != nil {
 		return nil, err
+	}
+	if in.From != "" && src.id != in.From {
+		return nil, sol.Errorf("conflict", "This task changed lists. Check its current list and try again.")
 	}
 	dst := src
 	if in.List != "" {

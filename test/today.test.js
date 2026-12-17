@@ -122,6 +122,6 @@ test('Tasks move menu exposes more than eight destinations at phone width', asyn
     assert.ok(menu.scrollTop > 0, 'the menu can scroll to later options');
     last.click();
     await tick(100);
-    assert.deepEqual(w.fake.calls.find(([name]) => name === 'tasks.move'), ['tasks.move', { id: 'move', list: 'extra19' }]);
+    assert.deepEqual(w.fake.calls.find(([name]) => name === 'tasks.move'), ['tasks.move', { id: 'move', from: 'home', list: 'extra19' }]);
   } finally { done(); }
 });

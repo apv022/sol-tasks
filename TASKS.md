@@ -67,7 +67,7 @@ Cover filtered order, disappearing anchor, smart lists, partial failure, subtask
 
 ### Status (2026-12-13)
 
-All three steps landed and pass `make browser-test` in headless Chromium. Open: a Firefox run and a phone check (below).
+All three steps landed and pass `make browser-test` in headless Chromium. Firefox now passes. Physical Android checks remain open.
 
 - `ui/selection.js` keeps focus, anchor and the selected ID set apart; `ui/group.js` decides
   which group actions are valid and runs them. Both pure, tested in `test/selection.test.js`.
@@ -109,10 +109,9 @@ All three steps landed and pass `make browser-test` in headless Chromium. Open: 
   machine this was written on. Earlier stand-ins: Node 16 of 16, jsdom 16 of 16.
 - Not verified on Android hardware or any real touch screen.
 
-Next: run `make browser-test` in Firefox (the repo's default browser) where it is available;
-then try Select mode, long press and the selection bar on an
+Next: try Select mode, long press and the selection bar on an
 Android phone at 360px wide. Later, if wanted: group flag and group delete (delete would need a
-confirm with the count), and Move to a list beyond the first eight in menus.
+confirm with the count).
 Sol: pin the sol-tasks commit that carries this; no SDK change needed (still v0.2.0-beta.6).
 
 Sol v0.3.0 db3a095 includes 80ceb5f. Local browser suite passed. Bundled updates dispatch from main to Sol. Workflow lint passed. Hosted dispatch awaits SOL_DISPATCH_TOKEN. No separate app tag.
@@ -124,3 +123,19 @@ Owner pushes to main that touch imported Go sources, module metadata, app.json o
 - Move menus no longer truncate destinations at eight. The scrollable menu fits 320px, retains read-only filtering, and sends the selected destination through the existing action. make check and 42 Firefox checks passed; physical touch remains unverified.
 
 - The phone selection toolbar wraps rather than clipping its count or actions. Go checks and 43 Firefox checks passed, including a 320×340 viewport with doubled toolbar text and 44px touch targets. Real Android font scaling and touch remain unverified.
+
+## Move after reconnect
+
+The UI now sends the original list ID as optional `from` on cross-list moves. After syncing,
+`tasks.move` rejects a stale source before writing. Older callers can omit it. This covers
+a move already visible at reconnect. Two disconnected writers committing before either sees
+the other's change remain outside this check.
+
+- 21 Go tests and 44 checks each in Firefox and Chromium passed. In local `tasks-dev`, Bob
+  quick-added, completed and selected a task, then moved it to the twelfth writable target.
+  A read-only share was absent. Alice saw it live in Completed with its new list.
+- With Bob's browser offline at confirmation, a second session moved one of two tasks.
+  After reconnect, the first stayed in its new list and the other moved as requested.
+- Sol should pin this revision with its UI and handler together. No SDK change.
+  On Android, try the same move with large text, scroll to the later target, and confirm
+  the paired client sees the completed task. Physical touch and Android remain unverified.

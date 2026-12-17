@@ -237,7 +237,30 @@ test('move asks with the count, then moves in visible order with subtasks', asyn
   assert.ok(dlg.textContent.includes('subtasks go with them'));
   dlg.querySelector('[data-yes]').click();
   await tick(100);
-  assert.deepEqual(calls('tasks.move'), [{ id: 'a', list: 'work' }, { id: 'b', list: 'work' }], 'no call for the subtask; it moves with Bravo');
+  assert.deepEqual(calls('tasks.move'), [{ id: 'a', from: 'home', list: 'work' }, { id: 'b', from: 'home', list: 'work' }], 'no call for the subtask; it moves with Bravo');
+});
+
+test('a live move during confirmation cannot redirect the pending move', async () => {
+  await reset();
+  click(meta('a'), { ctrlKey: true }); click(meta('c'), { ctrlKey: true });
+  mouse(meta('a'), 'contextmenu');
+  pickItem('Move to Work');
+  await tick(10);
+  await remote(() => { tasks.find((t) => t.id === 'a').list = 'work'; });
+  assert.ok(!row('a'), 'feed change reached the list');
+  fake.answer = (name, args) => {
+    if (name === 'tasks.move' && args.id === 'a') throw new Error('This task changed lists.');
+    return {};
+  };
+  $('sol-dialog [data-yes]').click();
+  await tick(100);
+  assert.deepEqual(calls('tasks.move'), [
+    { id: 'a', from: 'home', list: 'work' },
+    { id: 'c', from: 'home', list: 'work' },
+  ]);
+  const msg = [...document.querySelectorAll('sol-toast .toast')].pop()?.textContent || '';
+  assert.ok(msg.includes('Moved 1 of 2 tasks') && msg.includes('changed lists') && !msg.includes('still selected'), msg);
+  assert.deepEqual(picked(), [], 'neither the departed task nor the successful one stays selected');
 });
 
 test('a cancelled move calls nothing', async () => {

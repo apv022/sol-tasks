@@ -237,6 +237,57 @@ func TestMoveAndReorder(t *testing.T) {
 	_ = sub
 }
 
+func TestStaleMoveAfterReconnect(t *testing.T) {
+	e := newEnv(t)
+	laptop := start(t, e.alice.Devices[0], e.clk, "", false)
+	phone := start(t, e.alice.AddDevice("phone", false), e.clk, "", false)
+	home := listID(t, laptop, "Home")
+	work := listID(t, laptop, "Work")
+	trip := listID(t, laptop, "Trip")
+	tid := id(call(t, laptop, "tasks.add", map[string]any{"list": home, "title": "Pack"}), "task")
+	// The phone stops reading feeds after opening its move menu.
+	old := call(t, phone, "tasks.get", map[string]any{"id": tid})["task"].(map[string]any)
+	call(t, laptop, "tasks.move", map[string]any{"id": tid, "from": home, "list": work})
+	stale := map[string]any{"id": tid, "from": old["list"], "list": trip}
+	for _, dry := range []bool{true, false} {
+		if _, err := tryCall(phone, "tasks.move", stale, dry); err == nil || !strings.HasPrefix(err.Error(), "conflict:") {
+			t.Fatalf("stale move (dry=%v): %v", dry, err)
+		}
+	}
+	for _, device := range []*App{phone, laptop} {
+		got := tasksOf(t, call(t, device, "tasks.snapshot", nil))
+		if len(got) != 1 || got[0]["list"] != work || got[0]["id"] != tid {
+			t.Fatalf("after stale move: %v", got)
+		}
+	}
+}
+
+func TestCompletedMoveToSharedList(t *testing.T) {
+	e := newEnv(t)
+	alice := start(t, e.alice.Devices[0], e.clk, "", false)
+	bob := start(t, e.bob.Devices[0], e.clk, "", false)
+	home := listID(t, bob, "Home")
+	read := listID(t, alice, "Reference")
+	write := listID(t, alice, "Trip")
+	for lid, mode := range map[string]string{read: "read", write: "write"} {
+		call(t, alice, "tasks.share", map[string]any{"list": lid, "person": "Bob", "mode": mode})
+	}
+	tid := id(call(t, bob, "tasks.add", map[string]any{"list": home, "title": "Pack", "notes": "Bag"}), "task")
+	sub := id(call(t, bob, "tasks.add", map[string]any{"parent": tid, "title": "Socks"}), "task")
+	call(t, bob, "tasks.complete", map[string]any{"id": tid})
+	if _, err := tryCall(bob, "tasks.move", map[string]any{"id": tid, "from": home, "list": read}); err == nil || !strings.HasPrefix(err.Error(), "forbidden:") {
+		t.Fatalf("move to read-only list: %v", err)
+	}
+	call(t, bob, "tasks.move", map[string]any{"id": tid, "from": home, "list": write})
+	for _, client := range []*App{alice, bob} {
+		parent := call(t, client, "tasks.get", map[string]any{"id": tid})["task"].(map[string]any)
+		child := call(t, client, "tasks.get", map[string]any{"id": sub})["task"].(map[string]any)
+		if parent["list"] != write || parent["done"] != true || parent["notes"] != "Bag" || child["list"] != write || child["parent"] != tid {
+			t.Fatalf("moved family: %v / %v", parent, child)
+		}
+	}
+}
+
 func TestSmartListsAndSearch(t *testing.T) {
 	e := newEnv(t)
 	a := start(t, e.alice.Devices[0], e.clk, "", false)

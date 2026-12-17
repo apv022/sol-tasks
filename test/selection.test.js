@@ -162,7 +162,7 @@ test('the runner captures IDs before the first await, runs in order and reports 
   assert.deepEqual(failedIDs(res, { b: ['b1'] }), ['b', 'b1', 'd'], 'subtasks of a failed move stay selected too');
   const msg = summary('Completed', 4, res);
   assert.equal(msg.kind, 'error');
-  assert.equal(msg.text, 'Completed 2 of 4 tasks. 2 couldn’t be completed (no such task b) and are still selected.');
+  assert.equal(msg.text, 'Completed 2 of 4 tasks. 2 couldn’t be completed (no such task b).');
   assert.deepEqual(summary('Moved', 1, { ok: ['a'], failed: [] }, ' to Work'), { kind: 'info', text: 'Moved 1 task to Work' });
   const thrown = await runEach(['x'], () => { throw undefined; }); // eslint-disable-line no-throw-literal
   assert.equal(thrown.failed.length, 1, 'a bare throw still counts as a failure');

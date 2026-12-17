@@ -88,6 +88,6 @@ export function summary(verb, total, result, extra = '') {
   const done = total - bad;
   return {
     kind: 'error',
-    text: `${verb} ${done} of ${plural(total, 'task')}. ${bad} couldn’t be ${verb.toLowerCase()} (${why}) and ${bad === 1 ? 'is' : 'are'} still selected.`,
+    text: `${verb} ${done} of ${plural(total, 'task')}. ${bad} couldn’t be ${verb.toLowerCase()} (${why}).`,
   };
 }

@@ -362,7 +362,7 @@ async function onDetailChange(e) {
   else if (n === 'time') await act('tasks.update', { id, time: el.value });
   else if (n === 'repeat') await act('tasks.update', { id, repeat: el.value });
   else if (n === 'flag') await act('tasks.update', { id, flag: el.checked });
-  else if (n === 'list' && el.value !== t.list) await act('tasks.move', { id, list: el.value });
+  else if (n === 'list' && el.value !== t.list) await act('tasks.move', { id, from: t.list, list: el.value });
   const box = el.closest('.d-body')?.parentElement;
   if (box) drawDetails();
 }
@@ -657,7 +657,7 @@ function menuFor(ids) {
   const items = [{ label: plural(ts.length, 'task') + ' selected', disabled: true }, { separator: true }];
   if (v.complete) items.push({ label: 'Mark as completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, true) });
   if (v.reopen) items.push({ label: 'Mark as not completed', icon: 'check', disabled: state.running, onSelect: () => groupComplete(ids, false) });
-  if (v.moveTo.length) items.push({ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', disabled: state.running, onSelect: () => groupMove(ids, l) })));
+  if (v.moveTo.length) items.push({ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', disabled: state.running, onSelect: () => groupMove(ts, l) })));
   if (!v.complete && !v.reopen && !v.moveTo.length) items.push({ label: 'No action fits all of these', disabled: true });
   items.push({ separator: true }, { label: 'Clear selection', icon: 'close', onSelect: stopSelecting });
   return items;
@@ -670,7 +670,7 @@ function singleMenu(t) {
     { label: 'Details', icon: 'info', onSelect: () => { state.sel = t.id; draw(); } },
     { label: t.done ? 'Mark as not completed' : 'Mark as completed', icon: 'check', disabled: ro, onSelect: () => complete(t.id) },
     { label: t.flag ? 'Remove flag' : 'Flag', icon: 'pin', disabled: ro, onSelect: () => act('tasks.update', { id: t.id, flag: !t.flag }) },
-    ...(v.moveTo.length ? [{ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => groupMove([t.id], l) }))] : []),
+    ...(v.moveTo.length ? [{ separator: true }, ...v.moveTo.map((l) => ({ label: 'Move to ' + l.name, icon: 'folder', onSelect: () => groupMove([t], l) }))] : []),
     { separator: true },
     { label: 'Delete', icon: 'trash', danger: true, disabled: ro, onSelect: () => act('tasks.delete', { ids: [t.id] }) },
   ];
@@ -711,13 +711,14 @@ async function groupComplete(ids, done) {
 /** Moves tasks to a list, one call each in visible order (so they keep their order), with their
  * subtasks, recurrence and details (the move action copies them). Several, or any leaving a
  * shared list, ask first with the count. */
-async function groupMove(ids, list) {
+async function groupMove(ts, list) {
   if (state.running) return;
-  const ts = ids.map(taskOf).filter(Boolean);
+  // Keep the sources shown when the menu opened, even if a feed refreshes during confirmation.
+  const sources = new Map(ts.map((t) => [t.id, t.list]));
   const plan = movePlan(ts, list.id); // captured before any await
   if (!plan.calls.length) { toast('Already in ' + list.name, { kind: 'info' }); return; }
   const gen = state.gen;
-  const leaving = [...new Set(plan.calls.map((id) => listOf(taskOf(id)?.list)).filter((l) => l && (l.shared || l.mode !== 'owner')).map((l) => l.name))];
+  const leaving = [...new Set(plan.calls.map((id) => listOf(sources.get(id))).filter((l) => l && (l.shared || l.mode !== 'owner')).map((l) => l.name))];
   if (plan.calls.length > 1 || leaving.length) {
     const subs = Object.values(plan.riders).flat().length + plan.calls.reduce((a, id) => a + (taskOf(id)?.subtasks || 0), 0);
     const ok = await confirmBox(`Move ${plural(plan.calls.length, 'task')} to “${list.name}”?`,
@@ -725,7 +726,7 @@ async function groupMove(ids, list) {
     if (!ok) return;
   }
   markBusy([...plan.calls, ...Object.values(plan.riders).flat()]);
-  const res = await runEach(plan.calls, (id) => call('tasks.move', { id, list: list.id }));
+  const res = await runEach(plan.calls, (id) => call('tasks.move', { id, from: sources.get(id), list: list.id }));
   await refresh();
   finishGroup(res, gen, failedIDs(res, plan.riders), summary('Moved', plan.calls.length, res, ' to ' + list.name));
 }

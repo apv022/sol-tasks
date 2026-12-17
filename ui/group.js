@@ -25,7 +25,7 @@ export function validActions(tasks, lists) {
   if (!tasks.length) return none;
   const listOf = (id) => lists.find((l) => l.id === id);
   const writable = tasks.every((t) => canWrite(listOf(t.list)));
-  if (!writable) return none;
+  if (!writable || tasks.some((t) => t.completion_conflict)) return none;
   const ride = carried(tasks);
   const movers = tasks.filter((t) => !ride.has(t.id));
   const movable = movers.every((t) => !t.parent);

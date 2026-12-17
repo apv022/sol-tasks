@@ -300,6 +300,14 @@ func (a *App) moveTask(ctx context.Context, src *listState, t *Task, dst *listSt
 	subs := src.subtasksOf(t.ID)
 	for _, x := range append([]*Task{t}, subs...) {
 		id := x.ID
+		if x.CompletionConflict != "" {
+			return sol.Errorf("conflict", "Resolve the offline completion before moving this task.")
+		}
+		if src.mode == modeOwner && dst.mode == modeOwner {
+			copyIn.task(id, "origin", completionVersion(src.key, x.DoneAt))
+		} else if dst.mode == modeOwner {
+			copyIn.task(id, "origin", "")
+		}
 		copyIn.task(id, "title", x.Title)
 		copyIn.task(id, "deleted", false)
 		copyIn.task(id, "created", float64(x.Created))
@@ -350,3 +358,41 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // deleteOp is a tombstone for a key.
 func (a *App) deleteOp(b *batch, key string) crdt.MapOp { return b.m.Delete(a.crdtClk, key) }
+
+// The destination records which completion it copied. Keep the source address
+// out of the destination feed, which may be shared with different people.
+func completionVersion(address string, done int64) string {
+	return fmt.Sprintf("%x|%x", sha256.Sum256([]byte(address)), sha256.Sum256([]byte(address+"|"+itoa(done))))
+}
+
+// A move tombstones the source but an independent completion still updates
+// its done register. Compare with the value the mover actually observed,
+// regardless of delivery order or which device's clock was ahead.
+func detectCompletionConflicts(lists map[string]*listState) {
+	owners := map[string]*listState{}
+	for _, ls := range lists {
+		if ls.mode == modeOwner {
+			owners[fmt.Sprintf("%x", sha256.Sum256([]byte(ls.key)))] = ls
+		}
+	}
+	for _, dst := range owners {
+		for _, t := range dst.tasks {
+			p := "t." + t.ID + "."
+			origin := str(dst.m, p+"origin")
+			key, _, ok := strings.Cut(origin, "|")
+			src := owners[key]
+			if !ok || src == nil || src == dst || !flagOf(src.m, p+"deleted") {
+				continue
+			}
+			done := int64(num(src.m, p+"done"))
+			version := completionVersion(src.key, done)
+			if origin == version {
+				continue
+			}
+			t.sourceDone, t.sourceVersion = done, version
+			if t.Done != (done > 0) {
+				t.CompletionConflict = fmt.Sprintf("%x", sha256.Sum256([]byte(dst.key+"|"+t.ID+"|"+origin+"|"+t.sourceVersion+"|"+itoa(t.DoneAt))))
+			}
+		}
+	}
+}

@@ -27,11 +27,11 @@ const (
 )
 
 // keyRe admits exactly the keys the app writes; ops with any other key are dropped.
-var keyRe = regexp.MustCompile(`^(?:l\.(?:owner|name|color|icon|order|deleted)|g\.[a-z0-9]{10,64}|t\.[0-9a-f]{8}\.(?:title|notes|done|due|time|flag|repeat|parent|order|deleted|created))$`)
+var keyRe = regexp.MustCompile(`^(?:l\.(?:owner|name|color|icon|order|deleted)|g\.[a-z0-9]{10,64}|t\.[0-9a-f]{8}\.(?:title|notes|done|due|time|flag|repeat|parent|order|deleted|created|origin))$`)
 
-// ownerOnly keys may only come from the list's owner: who it is shared with, and whose list it is.
+// ownerOnly keys may only come from the list's owner: grants, identity, deletion and move provenance.
 func ownerOnly(key string) bool {
-	return strings.HasPrefix(key, "g.") || key == "l.owner" || key == "l.deleted"
+	return strings.HasSuffix(key, ".origin") || strings.HasPrefix(key, "g.") || key == "l.owner" || key == "l.deleted"
 }
 
 // validOp reports whether an op from a feed is well formed (not whether its writer may write it).
@@ -50,7 +50,7 @@ func validOp(op crdt.MapOp, maxWall int64) bool {
 		return false
 	}
 	switch field(op.Key) {
-	case "title", "notes", "due", "time", "repeat", "parent", "name", "color", "icon", "owner":
+	case "origin", "title", "notes", "due", "time", "repeat", "parent", "name", "color", "icon", "owner":
 		s, ok := v.(string)
 		return ok && (field(op.Key) != "title" || len(s) <= maxTitle) && (field(op.Key) != "notes" || len(s) <= maxNotes)
 	case "done", "order", "created":
@@ -72,6 +72,10 @@ func field(key string) string { return key[strings.LastIndexByte(key, '.')+1:] }
 
 // Task is one task as the UI and the actions see it.
 type Task struct {
+	CompletionConflict string `json:"completion_conflict,omitempty"`
+	sourceDone         int64
+	sourceVersion      string
+
 	ID        string  `json:"id"`
 	List      string  `json:"list"`
 	ListName  string  `json:"list_name"`

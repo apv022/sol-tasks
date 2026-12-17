@@ -389,3 +389,54 @@ test('reorder by drag still works in a list', async () => {
   assert.equal(calls('tasks.move').length, 1);
   assert.equal(calls('tasks.move')[0].id, 'a');
 });
+
+test('offline completion offers a guarded retry, keeps focus and excludes read-only tasks', async () => {
+  await reset();
+  const retry = () => $('#conflicts [data-act="retry-completion"]');
+  await remote(() => {
+    tasks.find((t) => t.id === 'a').completion_conflict = 'version';
+    tasks.find((t) => t.id === 'r1').completion_conflict = 'unwritable';
+  });
+  assert.equal(document.querySelectorAll('.completion-conflict').length, 1);
+  assert.ok($('#conflicts').textContent.includes('Alpha'));
+  click(row('a').querySelector('.check'));
+  assert.equal(document.activeElement, retry());
+  assert.deepEqual(calls('tasks.complete'), []);
+  fake.answer = () => { throw new Error('offline'); };
+  retry().click();
+  await tick(50);
+  assert.equal(document.activeElement, retry());
+  await remote(() => {});
+  assert.equal(document.activeElement, retry());
+  fake.answer = () => {
+    const t = tasks.find((t) => t.id === 'a');
+    t.done = true;
+    delete t.completion_conflict;
+    rev++;
+    return {};
+  };
+  retry().click();
+  await tick(80);
+  assert.deepEqual(calls('tasks.complete'), Array(2).fill({ id: 'a', done: true, resolve: 'version' }));
+  assert.ok($('#conflicts').hidden);
+  assert.equal(document.activeElement, $('#title'));
+});
+
+test('keeping the moved task open returns focus to its row', async () => {
+  await reset();
+  await remote(() => { tasks.find((t) => t.id === 'a').completion_conflict = 'pending'; });
+  click(meta('a'), { ctrlKey: true }); click(meta('c'), { ctrlKey: true });
+  mouse(meta('a'), 'contextmenu');
+  assert.ok(!labels().includes('Mark as completed') && !labels().includes('Move to Work'));
+  closeMenu();
+  fake.answer = () => {
+    delete tasks.find((t) => t.id === 'a').completion_conflict;
+    rev++;
+    return {};
+  };
+  click($('#conflicts [data-act="keep-completion"]'));
+  await tick(80);
+  assert.deepEqual(calls('tasks.complete'), [{ id: 'a', done: false, resolve: 'pending' }]);
+  assert.equal(document.activeElement, row('a'));
+  assert.deepEqual(picked(), ['a', 'c']);
+});

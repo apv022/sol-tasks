@@ -70,6 +70,8 @@
 .head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); }
 #title { margin: 0; font-size: var(--fs-large-title); line-height: var(--lh-large-title); font-weight: var(--fw-large-title); letter-spacing: var(--tr-large-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); }
 .count { font-size: var(--fs-large-title); line-height: var(--lh-large-title); font-weight: 500; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.completion-conflict { overflow-wrap: anywhere; margin-bottom: var(--space-3); }
+.completion-conflict button { min-height: 44px; }
 .banner { margin: 0 var(--space-3) var(--space-3); }
 
 .sec-title { margin: var(--space-4) var(--space-3) var(--space-1); font-size: var(--fs-headline); line-height: var(--lh-headline); }

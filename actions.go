@@ -582,8 +582,9 @@ func (a *App) actUpdate(ctx context.Context, c sol.Call) (any, error) {
 
 func (a *App) actComplete(ctx context.Context, c sol.Call) (any, error) {
 	var in struct {
-		ID   string `json:"id"`
-		Done *bool  `json:"done"`
+		ID      string `json:"id"`
+		Done    *bool  `json:"done"`
+		Resolve string `json:"resolve"`
 	}
 	if err := c.Decode(&in); err != nil {
 		return nil, bad("%v", err)
@@ -596,7 +597,24 @@ func (a *App) actComplete(ctx context.Context, c sol.Call) (any, error) {
 	if ls.mode == modeRead {
 		return nil, sol.Errorf("forbidden", "this list is shared with you read-only")
 	}
-	b, next := a.completeOps(ls, t, done)
+	if in.Resolve != t.CompletionConflict {
+		return nil, sol.Errorf("conflict", "Completion changed on another device. Check the current task and try again.")
+	}
+	var b *batch
+	var next string
+	if in.Resolve != "" {
+		// The other device already scheduled any next occurrence. Apply only
+		// the chosen state, retaining the original completion time.
+		b = a.newBatch()
+		if done != t.Done {
+			b.task(t.ID, "done", float64(t.sourceDone))
+		}
+	} else {
+		b, next = a.completeOps(ls, t, done)
+	}
+	if t.sourceVersion != "" && (in.Resolve != "" || len(b.ops) > 0) {
+		b.task(t.ID, "origin", t.sourceVersion)
+	}
 	if c.DryRun {
 		w := map[string]any{"task": t.ID, "done": done}
 		if next != "" {

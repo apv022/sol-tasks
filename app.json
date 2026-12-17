@@ -26,7 +26,7 @@
     {"name": "tasks.update", "description": "Change a task's title, notes, due date (empty clears it and the time), time, flag or repeat.",
      "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "notes": {"type": "string"}, "due": {"type": "string"}, "time": {"type": "string"}, "flag": {"type": "boolean"}, "repeat": {"type": "string", "enum": ["", "daily", "weekly", "monthly", "yearly"]}}}, "effect": "write"},
     {"name": "tasks.complete", "description": "Complete a task (done false reopens it). Completing a recurring task schedules the next one.",
-     "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "done": {"type": "boolean"}}}, "effect": "write"},
+     "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "done": {"type": "boolean"}, "resolve": {"type": "string", "description": "Current completion_conflict token when choosing between offline states."}}}, "effect": "write"},
     {"name": "tasks.delete", "description": "Delete tasks (and their subtasks) from all devices.",
      "input": {"type": "object", "required": ["ids"], "properties": {"ids": {"type": "array", "items": {"type": "string"}}}}, "effect": "destructive", "approval": "agents"},
     {"name": "tasks.move", "description": "Move a task to another list (list), or to a position in its list (before or after another task's id).",

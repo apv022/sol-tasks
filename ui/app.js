@@ -252,6 +252,32 @@ function drawMain() {
   $('quick-in').placeholder = list ? 'New task in ' + list.name : 'New task';
 }
 
+function drawConflicts() {
+  const box = $('conflicts');
+  const pending = state.tasks.filter((t) => t.completion_conflict && canWrite(listOf(t.list)));
+  const focused = box.contains(document.activeElement) ? document.activeElement : null;
+  box.hidden = !pending.length;
+  render(box, html`${pending.map((t) => html`<div class="completion-conflict">
+    <p>“${t.title}” moved to ${t.list_name}. Another device ${t.done ? 'reopened' : 'completed'} it offline.</p>
+    <button class="primary" type="button" data-act="retry-completion" data-id="${t.id}" data-token="${t.completion_conflict}">${t.done ? 'Retry reopening' : 'Retry completion'}</button>
+    <button class="ghost" type="button" data-act="keep-completion" data-id="${t.id}" data-token="${t.completion_conflict}">${t.done ? 'Keep completed' : 'Keep open'}</button>
+  </div>`)}`);
+  if (focused) {
+    const replacement = [...box.querySelectorAll('button')].find((b) =>
+      b.dataset.id === focused.dataset.id && b.dataset.act === focused.dataset.act);
+    const target = replacement || rowEl(focused.dataset.id) || box.querySelector('button') || $('title');
+    if (target.classList.contains('task')) target.tabIndex = 0;
+    target.focus({ preventScroll: true });
+  }
+}
+
+async function resolveCompletion(button) {
+  const t = taskOf(button.dataset.id);
+  if (!t || !canWrite(listOf(t.list)) || t.completion_conflict !== button.dataset.token) return;
+  const done = button.dataset.act === 'retry-completion' ? !t.done : t.done;
+  await act('tasks.complete', { id: t.id, done, resolve: button.dataset.token });
+}
+
 function drawBar(list, searching) {
   const btn = (act, ic, label) => html`<button class="ghost icon-btn" type="button" data-act="${act}" aria-label="${label}">${icon(ic, 20)}</button>`;
   const selectBtn = state.selecting ? html`<button class="ghost" type="button" data-act="select-done">Done</button>`
@@ -262,6 +288,7 @@ function drawBar(list, searching) {
 function draw() {
   drawSide();
   drawMain();
+  drawConflicts();
   drawDetails();
   const sc = $('scroll');
   void sc;
@@ -519,6 +546,11 @@ function smartMenu(anchor) {
 async function complete(id) {
   const t = taskOf(id);
   if (!t) return;
+  if (t.completion_conflict) {
+    const retry = [...$('conflicts').querySelectorAll('button')].find((b) => b.dataset.id === id);
+    retry?.focus();
+    return;
+  }
   const done = !t.done;
   t.done = done; t.done_at = done ? Date.now() : 0; // instantly, then the answer
   if (done) { state.linger.add(id); setTimeout(() => { state.linger.delete(id); safeDraw(); }, 1100); }
@@ -562,6 +594,8 @@ document.addEventListener('click', async (e) => {
   switch (b.dataset.act) {
     case 'smart': go({ kind: 'smart', id: b.dataset.id }); break;
     case 'list': go({ kind: 'list', id: b.dataset.id }); break;
+    case 'retry-completion':
+    case 'keep-completion': await resolveCompletion(b); break;
     case 'toggle': await complete(row.dataset.id); break;
     case 'info': state.sel = state.sel === row.dataset.id && panelQ.matches ? null : row.dataset.id; draw(); break;
     case 'share': shareDialog(listOf(state.route.id)); break;
@@ -935,7 +969,7 @@ state.showDone = !!store.get('tasks-showdone', '');
 const fromHash = parseHash();
 if (fromHash) state.route = fromHash;
 $app.dataset.screen = phoneQ.matches && !fromHash ? 'lists' : 'list';
-try { const c = JSON.parse(localStorage.getItem('tasks-cache') || 'null'); if (c && c.lists) { adopt(c); } } catch { /* optional */ }
+try { const c = JSON.parse(localStorage.getItem('tasks-cache') || 'null'); if (c && c.lists) { adopt(c); state.rev = -1; } } catch { /* optional */ }
 draw();
 
 // Pushed changes: any feed entry or feed change means another read of the snapshot.

@@ -476,6 +476,7 @@ func (a *App) rebuild() {
 		sort.Slice(ls.info.Members, func(i, j int) bool { return ls.info.Members[i].Person < ls.info.Members[j].Person })
 		lists[addr] = ls
 	}
+	detectCompletionConflicts(lists)
 	a.lists = lists
 	a.dirty = false
 }

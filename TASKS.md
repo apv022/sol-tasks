@@ -128,8 +128,7 @@ Owner pushes to main that touch imported Go sources, module metadata, app.json o
 
 The UI now sends the original list ID as optional `from` on cross-list moves. After syncing,
 `tasks.move` rejects a stale source before writing. Older callers can omit it. This covers
-a move already visible at reconnect. Two disconnected writers committing before either sees
-the other's change remain outside this check.
+a move already visible at reconnect. The separate offline case is covered below.
 
 - 21 Go tests and 44 checks each in Firefox and Chromium passed. In local `tasks-dev`, Bob
   quick-added, completed and selected a task, then moved it to the twelfth writable target.
@@ -139,3 +138,24 @@ the other's change remain outside this check.
 - Sol should pin this revision with its UI and handler together. No SDK change.
   On Android, try the same move with large text, scroll to the later target, and confirm
   the paired client sees the completed task. Physical touch and Android remain unverified.
+
+## Offline move and completion on two owner devices
+
+When one owner device moves a task between owned lists while another completes it offline,
+the destination records a fingerprint of the source and its observed completion. After both
+feeds arrive, a different completion on the tombstoned original prompts the owner to retry
+or keep the moved state. Retry retains the original completion time. A recurring task's next
+occurrence stays where the completing device created it. Resolution never schedules it again.
+The prompt needs both lists and a move made with this revision. Concurrent moves to two
+destinations and chains of moves before sync are outside this check.
+
+- 22 Go tests, including isolated memsol writes replayed in both orders, a read-only peer,
+  stale decisions and Keep open. 46 checks each in Chromium and Firefox.
+- A local two-session Chromium harness used the app handler and memsol bridge, publishing
+  buffered writes and reopening both apps. Work showed open on one, Home completed on the
+  other. Both showed the conflict on reconnect. Retry at 320px restored heading focus and
+  both showed one completed task in Work. The harness also passed under the race detector.
+- Physical gate after the normal Sol pin update: disconnect two owner devices, move a task
+  on one and complete it on the other. Reconnect, retry on Android at large text, verify one
+  completed task at the destination on both and check keyboard focus and read-only limits.
+  Native transport and touch are unverified. Bundle the UI and handler together via existing CI.

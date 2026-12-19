@@ -55,6 +55,8 @@ const RE = {
 const cut = (s, m) => s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
 const validDate = (y, m, d) => { const t = new Date(y, m - 1, d); return m >= 1 && m <= 12 && t.getMonth() === m - 1 && t.getDate() === d ? t : null; };
 const yearFor = (m, d, today) => { const t = validDate(today.getFullYear(), m, d); return t && t < today ? today.getFullYear() + 1 : today.getFullYear(); };
+// Match dates.go: never schedule a reminder from a fragment of a malformed clock.
+const wholeClock = (s, m) => !/\d:$/.test(s.slice(0, m.index)) && !/^(?::\d|\s*(am|pm)\b)/i.test(s.slice(m.index + m[0].length));
 const hour12 = (h) => (h >= 1 && h <= 6 ? h + 12 : h);
 
 /**
@@ -135,13 +137,13 @@ export function parseQuick(input, now = new Date()) {
       }
     }
   }
-  if (!haveTime && (m = RE.ampm.exec(rest)) && +m[1] >= 1 && +m[1] <= 12 && (m[2] === undefined || +m[2] < 60)) {
+  if (!haveTime && (m = RE.ampm.exec(rest)) && wholeClock(rest, m) && +m[1] >= 1 && +m[1] <= 12 && (m[2] === undefined || +m[2] < 60)) {
     setTime((+m[1] % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0), m[2] ? +m[2] : 0);
     rest = cut(rest, m);
   }
-  if (!haveTime && (m = RE.h24.exec(rest)) && +m[1] < 24 && +m[2] < 60) { setTime(+m[1], +m[2]); rest = cut(rest, m); }
+  if (!haveTime && (m = RE.h24.exec(rest)) && wholeClock(rest, m) && +m[1] < 24 && +m[2] < 60) { setTime(+m[1], +m[2]); rest = cut(rest, m); }
   if (!haveTime && (m = RE.noon.exec(rest))) { setTime(12, 0); rest = cut(rest, m); }
-  if (!haveTime && (m = RE.atn.exec(rest)) && +m[1] >= 1 && +m[1] <= 12) { setTime(hour12(+m[1]), 0); rest = cut(rest, m); }
+  if (!haveTime && (m = RE.atn.exec(rest)) && wholeClock(rest, m) && +m[1] >= 1 && +m[1] <= 12) { setTime(hour12(+m[1]), 0); rest = cut(rest, m); }
   if (!haveTime && def) setTime(def[0], def[1]);
   if (haveTime && !date) date = hh * 60 + mm <= now.getHours() * 60 + now.getMinutes() ? addDays(today, 1) : today;
 

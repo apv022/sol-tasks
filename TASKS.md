@@ -5,7 +5,18 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
-## Beta 9: Today task landing on tomorrow (fixed locally, not pushed)
+## Quick add and invalid times
+
+Both parsers turned “call at 9:75” into a 09:00 reminder and left “:75” in
+the title. They now leave malformed times in the title. Six shared fixtures
+cover invalid minutes, partial times, seconds and mismatched AM/PM. The Today
+zone fix is already in source. No new sync regression was reproduced.
+
+Pin the UI and Go changes together. No SDK or data change. On Android, check
+that “call at 9:75” stays unscheduled in a normal list and “call at 9:15”
+shows the same time after sync. The two-device checks below remain open.
+
+## Beta 9: Today task landing on tomorrow (fixed in source)
 
 **Cause:** `ui/app.js` `adopt()` took "today" from the host's snapshot (`snap.today`, Go `a.now()` in
 `time.Local`, actions.go:199) while labels (`formatDay`, `new Date()`) used the browser's local clock. On the

@@ -48,6 +48,7 @@ var (
 	reAMPM  = regexp.MustCompile(`(?i)\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b`)
 	re24    = regexp.MustCompile(`\b(?:at\s+)?(\d{1,2}):(\d{2})\b`)
 	reAtN   = regexp.MustCompile(`(?i)\bat\s+(\d{1,2})\b`)
+	reMore  = regexp.MustCompile(`(?i)^(?::[0-9]|\s*(am|pm)\b)`)
 	reNoon  = regexp.MustCompile(`(?i)\b(?:at\s+)?noon\b`)
 	reTail  = regexp.MustCompile(`(?i)\s+(on|at|by|due|in|for)$`)
 )
@@ -93,6 +94,15 @@ func validDate(y, m, d int, loc *time.Location) (time.Time, bool) {
 }
 
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
+
+// Do not turn part of a malformed clock like "at 9:75" into a reminder.
+func wholeClock(s string, m []int) bool {
+	if m == nil || reMore.MatchString(s[m[1]:]) {
+		return false
+	}
+	i := m[0]
+	return i < 2 || s[i-1] != ':' || s[i-2] < '0' || s[i-2] > '9'
+}
 
 // hour12 reads "9" as a clock hour without am/pm: 7 to 11 is morning, 12 noon, 1 to 6 afternoon.
 func hour12(h int) int {
@@ -181,7 +191,7 @@ func ParseQuick(s string, now time.Time) Parsed {
 		}
 	}
 	if !haveTime {
-		if m := reAMPM.FindStringSubmatchIndex(rest); m != nil && atoi(rest[m[2]:m[3]]) >= 1 && atoi(rest[m[2]:m[3]]) <= 12 {
+		if m := reAMPM.FindStringSubmatchIndex(rest); wholeClock(rest, m) && atoi(rest[m[2]:m[3]]) >= 1 && atoi(rest[m[2]:m[3]]) <= 12 {
 			h := atoi(rest[m[2]:m[3]]) % 12
 			if strings.EqualFold(rest[m[6]:m[7]], "pm") {
 				h += 12
@@ -197,7 +207,7 @@ func ParseQuick(s string, now time.Time) Parsed {
 		}
 	}
 	if !haveTime {
-		if m := re24.FindStringSubmatchIndex(rest); m != nil && atoi(rest[m[2]:m[3]]) < 24 && atoi(rest[m[4]:m[5]]) < 60 {
+		if m := re24.FindStringSubmatchIndex(rest); wholeClock(rest, m) && atoi(rest[m[2]:m[3]]) < 24 && atoi(rest[m[4]:m[5]]) < 60 {
 			setTime(atoi(rest[m[2]:m[3]]), atoi(rest[m[4]:m[5]]))
 			rest = cut(rest, m[:2])
 		}
@@ -209,7 +219,7 @@ func ParseQuick(s string, now time.Time) Parsed {
 		}
 	}
 	if !haveTime {
-		if m := reAtN.FindStringSubmatchIndex(rest); m != nil && atoi(rest[m[2]:m[3]]) >= 1 && atoi(rest[m[2]:m[3]]) <= 12 {
+		if m := reAtN.FindStringSubmatchIndex(rest); wholeClock(rest, m) && atoi(rest[m[2]:m[3]]) >= 1 && atoi(rest[m[2]:m[3]]) <= 12 {
 			setTime(hour12(atoi(rest[m[2]:m[3]])), 0)
 			rest = cut(rest, m[:2])
 		}

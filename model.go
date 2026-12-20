@@ -223,3 +223,10 @@ func taskLess(a, b *Task) bool {
 	}
 	return a.ID < b.ID
 }
+
+// RecoveryField identifies the owner marker and validates an operation for
+// a private collection checkpoint. Never replay grants or collaboration state.
+func RecoveryField(feed string, op crdt.MapOp, now int64) (owner, ok bool) {
+	return op.Key == "l.owner", strings.HasPrefix(feed, "list.") && validListID(strings.TrimPrefix(feed, "list.")) &&
+		!strings.HasPrefix(op.Key, "g.") && validOp(op, now)
+}
